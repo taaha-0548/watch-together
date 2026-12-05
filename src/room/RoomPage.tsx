@@ -398,9 +398,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <main className={`${fsOn ? "relative block overflow-hidden p-0" : strip ? "flex flex-col gap-2 overflow-hidden p-2 [&>aside]:!min-h-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+      <main className={`${fsOn ? "relative block overflow-hidden p-0" : strip ? "relative flex flex-col gap-2 overflow-hidden p-2 [&>aside]:!min-h-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className={fsOn ? "absolute inset-0" : `min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
-          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!aspect-auto max-lg:!h-24 max-lg:!w-[10.67rem] max-lg:!max-h-none" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:!aspect-auto max-lg:!h-px max-lg:!w-px max-lg:!max-h-none max-lg:opacity-0" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
