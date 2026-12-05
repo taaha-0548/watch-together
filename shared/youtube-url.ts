@@ -15,7 +15,9 @@ function parseTimeParam(raw: string | null): number | undefined {
   return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
 }
 
-/** Parses every common YouTube URL form (and a bare 11-char id). Returns null when unparseable. */
+/**
+ * @state QUEUE-02 — unparseable input gives null; callers show an inline error and add nothing.
+ * Parses every common YouTube URL form (and a bare 11-char id). Returns null when unparseable. */
 export function parseYouTubeUrl(input: string): ParsedVideo | null {
   const text = input.trim();
   if (ID_RE.test(text)) return { videoId: text };

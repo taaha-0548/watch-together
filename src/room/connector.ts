@@ -37,6 +37,8 @@ export interface ConnectorDeps {
   clearInterval(h: unknown): void;
   onState(state: ConnState, prev: ConnState): void;
   onMessage(msg: ServerMsg): void;
+  /** ROOM-09: true when the platform says its daily limit is hit (an HTTP probe, since a failed upgrade shows no reason). */
+  probeQuota?(): Promise<boolean>;
 }
 
 /**
@@ -186,12 +188,39 @@ export class Connector {
       this.dispatch({ t: "offline" });
       return;
     }
+    if (this.state.attempt >= 2) void this.checkQuota();
     const delay = backoffMs(this.state.attempt, () => this.d.random());
     this.retryTimer = this.d.setTimeout(() => {
       this.retryTimer = null;
       this.dispatch({ t: "retry" });
       if (this.state.s === "connecting") this.open();
     }, delay);
+  }
+
+  private quotaTimer: unknown = null;
+  /** @state ROOM-09 — after repeated failures ask the server why; if it is the daily limit, stop looping and check once a minute. */
+  private async checkQuota() {
+    if (!this.d.probeQuota) return;
+    let limited: boolean;
+    try {
+      limited = await this.d.probeQuota();
+    } catch {
+      return;
+    }
+    if (limited && (this.state.s === "reconnecting" || this.state.s === "quota")) {
+      if (this.retryTimer !== null) this.d.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.dispatch({ t: "quota" });
+      this.quotaTimer = this.d.setTimeout(() => {
+        this.quotaTimer = null;
+        void this.d.probeQuota?.().then((still) => {
+          if (!still && this.state.s === "quota") {
+            this.dispatch({ t: "quota-over" });
+            this.open();
+          } else if (this.state.s === "quota") this.quotaTimer = this.d.setTimeout(() => void this.checkQuota(), 60_000);
+        });
+      }, 60_000);
+    }
   }
 
   private clearHandshake() {
@@ -205,6 +234,8 @@ export class Connector {
   private teardown(closeSocket: boolean) {
     if (this.retryTimer !== null) this.d.clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    if (this.quotaTimer !== null) this.d.clearTimeout(this.quotaTimer);
+    this.quotaTimer = null;
     this.clearHandshake();
     this.stopHeartbeat();
     const sock = this.sock;

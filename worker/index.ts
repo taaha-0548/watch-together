@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isQuotaError, nextQuotaReset } from "../shared/quota";
 import { CreateRoomBody, isValidRoomId } from "../shared/protocol";
 
 import { sha256Hex } from "./hash";
@@ -28,7 +29,13 @@ app.post("/api/rooms", async (c) => {
 app.get("/api/rooms/:id/preview", async (c) => {
   const id = c.req.param("id");
   if (!isValidRoomId(id)) return c.json({ error: "invalid-room" }, 400);
-  const preview = await c.env.ROOM.get(c.env.ROOM.idFromName(id)).preview();
+  let preview;
+  try {
+    preview = await c.env.ROOM.get(c.env.ROOM.idFromName(id)).preview();
+  } catch (e) {
+    if (isQuotaError(e)) return c.json({ error: "quota", resetsAt: nextQuotaReset(Date.now()) }, 503);
+    throw e;
+  }
   if (!preview) return c.json({ error: "room-gone" }, 404);
   return c.json(preview);
 });
@@ -40,7 +47,12 @@ app.get("/ws/:id", async (c) => {
   if (origin !== new URL(c.req.url).origin) return c.text("Bad origin", 403);
   const id = c.req.param("id");
   if (!isValidRoomId(id)) return c.text("Invalid room", 400);
-  return c.env.ROOM.get(c.env.ROOM.idFromName(id)).fetch(c.req.raw);
+  try {
+    return await c.env.ROOM.get(c.env.ROOM.idFromName(id)).fetch(c.req.raw);
+  } catch (e) {
+    if (isQuotaError(e)) return c.json({ error: "quota", resetsAt: nextQuotaReset(Date.now()) }, 503);
+    throw e;
+  }
 });
 
 app.all("/api/*", (c) => c.json({ error: "not-found" }, 404));

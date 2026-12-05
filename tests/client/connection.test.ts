@@ -112,3 +112,15 @@ describe("access outcomes", () => {
     expect(connReducer(s, { t: "offline" })).toBe(s);
   });
 });
+
+describe("platform limit state", () => {
+  it("[ROOM-09] a quota finding ends the reconnect cycle until it is over", () => {
+    const s = run(initialConn, { t: "join" }, { t: "close", code: 1006 });
+    expect(s.s).toBe("reconnecting");
+    const q = connReducer(s, { t: "quota" });
+    expect(q).toEqual({ s: "quota" });
+    expect(connReducer(q, { t: "retry" })).toBe(q);
+    expect(connReducer(q, { t: "quota-over" })).toEqual({ s: "connecting", attempt: 0 });
+    expect(connReducer(connected, { t: "quota" })).toBe(connected); // a healthy connection is not affected
+  });
+});

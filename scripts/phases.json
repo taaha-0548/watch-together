@@ -108,7 +108,12 @@
       "PERM-04",
       "PERM-05",
       "PERM-06",
-      "QUEUE-10"
+      "QUEUE-10",
+      "ROOM-09",
+      "MEM-04",
+      "MEM-05",
+      "PLY-08",
+      "QUEUE-02"
     ]
   }
 }

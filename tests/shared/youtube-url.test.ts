@@ -31,3 +31,11 @@ describe("YouTube URL parser", () => {
     expect(parseYouTubeUrl(input)).toBeNull();
   });
 });
+
+describe("invalid input", () => {
+  it("[QUEUE-02] unparseable input gives null, so nothing is added", () => {
+    for (const bad of ["", "   ", "not a link", "https://example.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=short"]) {
+      expect(parseYouTubeUrl(bad)).toBeNull();
+    }
+  });
+});

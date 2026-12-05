@@ -159,7 +159,10 @@ export class RoomDO extends DurableObject<Env> {
     this.broadcast({ type: "unplayable", unplayable: null });
   }
 
-  /** Members whose player is loading or buffering right now. */
+  /**
+   * Members whose player is loading or buffering right now.
+   * @state MEM-05 — a hidden tab reports `ready` (see the client), so it is never in this list: hidden members do not block the room.
+   */
   private blockingMembers(exclude?: WebSocket): Member[] {
     const out: Member[] = [];
     for (const ws of this.ctx.getWebSockets()) {

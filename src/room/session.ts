@@ -32,6 +32,7 @@ export class RoomSession {
         const passcode = readLocal(`wt.pass.${this.roomId}`);
         return { type: "hello", v: PROTOCOL_VERSION, name: this.name, clientId: getClientId(), ...(ownerToken ? { ownerToken } : {}), ...(passcode ? { passcode } : {}) };
       },
+      probeQuota: async () => (await fetch(`/api/rooms/${this.roomId}/preview`)).status === 503,
       isOnline: () => navigator.onLine,
       now: () => performance.now(),
       random: () => Math.random(),

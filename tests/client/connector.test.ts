@@ -14,7 +14,7 @@ const welcomeMsg: ServerMsg = {
   hasMoreChat: false,
 };
 
-function setup(online = true) {
+function setup(online = true, probe?: () => Promise<boolean>) {
   const t = new FakeTimers();
   const sockets: FakeSocket[] = [];
   const states: ConnState[] = [];
@@ -35,6 +35,7 @@ function setup(online = true) {
     clearInterval: t.clear,
     onState: (s) => states.push(s),
     onMessage: () => undefined,
+    ...(probe ? { probeQuota: probe } : {}),
   });
   const connect = () => {
     c.start();
@@ -45,6 +46,29 @@ function setup(online = true) {
   };
   return { t, c, sockets, states, connect, setOnline: (v: boolean) => (isOnline = v) };
 }
+
+describe("platform limit", () => {
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  it("[ROOM-09] after repeated failures a probe that finds the daily limit stops the loop, and a later clear probe reconnects", async () => {
+    let limited = true;
+    const { t, c, sockets, connect } = setup(true, async () => limited);
+    connect().drop(1006); // attempt 1
+    t.advance(1100);
+    sockets.at(-1)!.drop(1006); // attempt 2: now it asks why
+    await flush();
+    expect(c.state.s).toBe("quota");
+    const opened = sockets.length;
+    t.advance(30_000);
+    expect(sockets).toHaveLength(opened); // no reconnect loop while the limit stands
+    limited = false;
+    t.advance(60_000);
+    await flush();
+    expect(sockets.length).toBeGreaterThan(opened);
+    expect(c.state.s).not.toBe("quota");
+  });
+});
 
 describe("connector", () => {
   it("[CONN-04] opens exactly one socket per start and sends hello on open", () => {

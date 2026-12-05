@@ -12,6 +12,7 @@ export type ConnState =
   | { s: "connected"; userId: string; roomName: string; members: Member[] } // CONN-06
   | { s: "reconnecting"; attempt: number } // CONN-07
   | { s: "offline" } // CONN-08
+  | { s: "quota" } // ROOM-09: the platform's daily limit is hit; the screen says so and when it resets
   | { s: "replaced" } // CONN-13: this tab was superseded by a newer one
   | { s: "unauthorized"; reason: UnauthorizedReason } // CONN-09: passcode needed/wrong, or the room is locked
   | { s: "kicked" } // CONN-10
@@ -27,7 +28,9 @@ export type ConnEvent =
   | { t: "handshake-timeout" }
   | { t: "retry" }
   | { t: "offline" }
-  | { t: "online" };
+  | { t: "online" }
+  | { t: "quota" } // a probe found the platform limit
+  | { t: "quota-over" };
 
 export const initialConn: ConnState = { s: "gate" };
 
@@ -59,6 +62,11 @@ export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
         : state;
     case "members":
       return state.s === "connected" ? { ...state, members: ev.members } : state;
+    case "quota":
+      // @state ROOM-09 — stop the reconnect loop and say why.
+      return state.s === "reconnecting" || state.s === "connecting" || state.s === "handshaking" ? { s: "quota" } : state;
+    case "quota-over":
+      return state.s === "quota" ? { s: "connecting", attempt: 0 } : state;
     case "handshake-timeout":
       // @state CONN-05 — 10 s without `welcome` => CONN-07.
       return state.s === "handshaking" ? { s: "reconnecting", attempt: state.attempt + 1 } : state;

@@ -109,7 +109,7 @@ describe("wait for everyone", () => {
     expect(pb.playback.status).toBe("playing");
   });
 
-  it("[PB-07] a hidden tab that reported ready does not block", async () => {
+  it("[MEM-05][PB-07] a hidden tab that reported ready does not block", async () => {
     const { ann, bo } = await watching();
     send(bo, { type: "player", state: "ready" }); // what the client sends when its tab goes hidden (MEM-05)
     await sleep(100);

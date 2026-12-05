@@ -103,6 +103,15 @@ export function RoomPage({ roomId }: { roomId: string }) {
       </Screen>
     );
   }
+  if (conn.s === "quota") {
+    const reset = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1));
+    return (
+      <Screen
+        title="Service limit reached"
+        body={`This free service has used its daily allowance. It resets at ${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time, and this page will reconnect on its own.`}
+      />
+    );
+  }
   if (conn.s === "kicked") {
     return (
       <Screen title="You were removed from this room" body="The owner removed you. You can ask them for a new link if this was a mistake.">

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { displayNames } from "../../shared/names";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { formatTime } from "../../shared/sync-math";
 import { CHAT_MAX_CHARS } from "../../shared/protocol";
@@ -27,6 +28,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   const [renaming, setRenaming] = useState(false);
   const queueCount = useRoom((s) => s.queue.length);
   const owner = useRoom((s) => s.isOwner);
+  const names = displayNames(members);
   const ownerUserId = useRoom((s) => s.owner.userId);
   const [confirmOwner, setConfirmOwner] = useState<string | null>(null);
   const [shortcuts, setShortcuts] = useState(() => readLocal("wt.shortcuts") !== "off");
@@ -187,7 +189,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                 </form>
               ) : (
                 <>
-                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{names.get(m.userId) ?? m.name}</span>
                   {m.userId === ownerUserId && <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">Owner</span>}
                   {m.userId === userId && (
                     <>
