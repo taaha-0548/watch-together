@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -74,9 +74,11 @@ export const SettingsSchema = z.object({
   queueAdd: z.enum(["everyone", "owner"]),
   /** Load the next queued video when one ends (PB-06). */
   autoAdvance: z.boolean(),
+  /** Pause the room while anyone is loading or buffering (section 4.6). */
+  waitForEveryone: z.boolean(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
-export const DEFAULT_SETTINGS: Settings = { control: "everyone", queueAdd: "everyone", autoAdvance: true };
+export const DEFAULT_SETTINGS: Settings = { control: "everyone", queueAdd: "everyone", autoAdvance: true, waitForEveryone: true };
 
 // ---- unplayable current video (PLY-09 / QUEUE-09) -----------------------------
 export const UnplayableSchema = z.object({
@@ -168,6 +170,8 @@ export const ServerMsg = z.discriminatedUnion("type", [
     queue: z.array(QueueItemSchema),
     settings: SettingsSchema,
     unplayable: UnplayableSchema.nullable(),
+    /** Names the room is waiting for (empty when not waiting). */
+    waiting: z.array(z.string()),
     isOwner: z.boolean(),
     serverNow: z.number(),
     chat: z.array(ChatMessageSchema),
@@ -181,6 +185,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("queue"), queue: z.array(QueueItemSchema) }),
   z.object({ type: z.literal("settings"), settings: SettingsSchema }),
   z.object({ type: z.literal("unplayable"), unplayable: UnplayableSchema.nullable() }),
+  z.object({ type: z.literal("waiting"), names: z.array(z.string()) }),
   /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */
   z.object({ type: z.literal("notice"), text: z.string() }),
   z.object({ type: z.literal("chat.msg"), message: ChatMessageSchema }),

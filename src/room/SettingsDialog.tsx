@@ -39,6 +39,10 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
             </select>
           </label>
           <label className="flex min-h-10 items-center gap-3 text-sm">
+            <input type="checkbox" checked={settings.waitForEveryone} onChange={(e) => session.updateSettings({ waitForEveryone: e.target.checked })} />
+            Pause for everyone while someone is loading or buffering
+          </label>
+          <label className="flex min-h-10 items-center gap-3 text-sm">
             <input type="checkbox" checked={settings.autoAdvance} onChange={(e) => session.updateSettings({ autoAdvance: e.target.checked })} />
             Play the next queued video when one ends
           </label>

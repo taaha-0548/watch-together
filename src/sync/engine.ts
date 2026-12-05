@@ -95,6 +95,17 @@ export class SyncEngine {
     this.lastInteraction = this.d.now();
   }
 
+  /**
+   * @state PLY-10 — the browser blocked autoplay and the person tapped our banner: start the player inside that gesture,
+   * then hard-resync to the room's position.
+   */
+  startAfterBlock() {
+    this.playAskedAt = this.d.now();
+    this.lastInteraction = this.d.now();
+    this.d.player.play();
+    this.resync();
+  }
+
   /** "Resync me": re-apply the room state, correcting anything beyond the small tolerance. */
   resync() {
     if (this.pb) this.applyPlayback(this.pb, { force: true });

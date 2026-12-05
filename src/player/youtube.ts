@@ -62,6 +62,7 @@ export interface PlayerEvents {
   onState(state: number): void;
   onRate(rate: number): void;
   onError(code: number): void;
+  onAutoplayBlocked(): void;
 }
 
 /** Creates the player from a <div> (not by wrapping an existing iframe). */
@@ -100,6 +101,7 @@ export function createYouTubePlayer(el: HTMLElement, ev: PlayerEvents): Promise<
         onStateChange: (e: { data: number }) => ev.onState(e.data),
         onPlaybackRateChange: (e: { data: number }) => ev.onRate(e.data),
         onError: (e: { data: number }) => ev.onError(e.data),
+        onAutoplayBlocked: () => ev.onAutoplayBlocked(),
       },
     });
     void YT_STATE;

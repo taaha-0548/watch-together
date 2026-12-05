@@ -352,6 +352,25 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               </div>
             )}
           </div>
+          {state.autoplayBlocked && (
+            // @state PLY-10 — autoplay blocked: a banner outside the player; the tap starts playback and resyncs
+            <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">
+              Your browser blocked autoplay.
+              <button className="min-h-10 rounded-md bg-signal px-4 font-medium text-on-signal" onClick={() => session.startAfterBlock()}>
+                Tap to start
+              </button>
+            </p>
+          )}
+          {state.waiting.length > 0 && (
+            <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-raised p-3 text-sm">
+              Waiting for {state.waiting.join(", ")}…
+              {(state.settings.control === "everyone" || state.isOwner) && (
+                <button className="min-h-10 rounded-md border border-line px-4 font-medium hover:bg-hover" onClick={() => session.command({ name: "play" })}>
+                  Play anyway
+                </button>
+              )}
+            </p>
+          )}
           {notice === "blocked" && (
             <p role="alert" className="mt-3 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">
               The YouTube player is blocked. Turn off your ad blocker for this site, then{" "}

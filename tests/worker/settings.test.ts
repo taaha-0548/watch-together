@@ -174,7 +174,7 @@ describe("unplayable video (room)", () => {
     await runDurableObjectAlarm(stubFor(body.roomId));
     expect((await a.nextOf("unplayable")).unplayable).toBeNull();
     expect((await a.nextOf("queue")).queue).toEqual([]);
-    expect((await a.nextOf("playback")).playback).toMatchObject({ videoId: B, status: "playing" });
+    expect((await a.nextOf("playback")).playback).toMatchObject({ videoId: B }); // starts once players are ready (PB-04)
   });
 
   it("[QUEUE-09] pressing Stay cancels the skip: the alarm no longer moves the room", async () => {

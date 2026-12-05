@@ -293,3 +293,13 @@ describe("sync engine", () => {
     expect(h.player.calls.some((c) => c.startsWith("seek"))).toBe(true);
   });
 });
+
+describe("autoplay blocked", () => {
+  it("[PLY-10] tapping the banner starts the player inside the tap and resyncs to the room", () => {
+    const h = new Harness();
+    h.loaded();
+    h.player.calls.length = 0;
+    h.engine.startAfterBlock();
+    expect(h.player.calls).toContain("play");
+  });
+});

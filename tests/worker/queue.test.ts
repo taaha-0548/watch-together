@@ -94,7 +94,10 @@ describe("queue (room)", () => {
     send(a, { type: "player", state: "ended", videoId: A });
     expect((await a.nextOf("queue")).queue).toEqual([]);
     const pb = await a.nextOf("playback");
-    expect(pb.playback).toMatchObject({ videoId: B, status: "playing", cause: "load" });
+    // Ann's player had reported, so the new video waits for her player to load it (PB-04) ...
+    expect(pb.playback).toMatchObject({ videoId: B, status: "paused", cause: "auto-wait" });
+    send(a, { type: "player", state: "ready", videoId: B });
+    expect((await a.nextOf("playback")).playback).toMatchObject({ videoId: B, status: "playing" }); // ... then plays
   });
 
   it("[QUEUE-08] Play now loads that item for everyone and takes it out of the list", async () => {

@@ -20,6 +20,10 @@ interface RoomStore {
   queue: QueueItem[];
   settings: Settings;
   /** The current video cannot play (PLY-09); skipAt is a local Date.now() deadline. */
+  /** The browser blocked autoplay (PLY-10): show the Tap to start banner. */
+  autoplayBlocked: boolean;
+  /** Who the room is waiting for (SYNC-10); empty = not waiting. */
+  waiting: string[];
   unplayable: { videoId: string; code: number; reason: string; skipAt: number | null } | null;
   /** System lines (joins, play/pause...). Chat itself lives in `chat`. */
   lines: LogLine[];
@@ -46,6 +50,8 @@ export const useRoom = create<RoomStore>((set) => ({
   queue: [],
   settings: DEFAULT_SETTINGS,
   unplayable: null,
+  autoplayBlocked: false,
+  waiting: [],
   lines: [],
   chat: initialChat(),
   userId: null,
@@ -63,10 +69,11 @@ export const useRoom = create<RoomStore>((set) => ({
 export type Chip = { tone: "green" | "amber" | "grey" | "red"; label: string };
 
 /** Sync chip (spec 5.5). "Waiting for X" (grey) arrives with Wait-for-everyone in Phase 4. */
-export function chipFor(s: Pick<RoomStore, "conn" | "calibrated" | "engineSyncing" | "playback">): Chip {
+export function chipFor(s: Pick<RoomStore, "conn" | "calibrated" | "engineSyncing" | "playback"> & { waiting?: string[] }): Chip {
   if (s.conn.s === "reconnecting" || s.conn.s === "offline" || s.conn.s === "connecting" || s.conn.s === "handshaking") {
     return { tone: "red", label: "Disconnected — reconnecting" };
   }
+  if (s.waiting && s.waiting.length > 0) return { tone: "grey", label: `Waiting for ${s.waiting.join(", ")}` };
   if (!s.calibrated || (s.playback?.videoId && s.engineSyncing)) return { tone: "amber", label: "Syncing…" };
   return { tone: "green", label: "In sync" };
 }

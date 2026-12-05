@@ -70,6 +70,11 @@ export class RoomSession {
 
   /** MEM-05 (client part): recalibrate and hard-resync when the tab becomes visible again. */
   private onVisibility = () => {
+    // MEM-05: a hidden tab never blocks Wait for everyone — say we are not loading or buffering.
+    if (document.visibilityState === "hidden") {
+      this.connector.send({ type: "player", state: "ready" });
+      return;
+    }
     if (document.visibilityState !== "visible") return;
     this.clock.invalidate();
     this.startClockRound();
@@ -112,6 +117,7 @@ export class RoomSession {
       onState: (s) => this.engine?.onPlayerState(s),
       onRate: (r) => this.engine?.onRateChange(r),
       onError: (code) => this.reportPlayerError(code),
+      onAutoplayBlocked: () => useRoom.getState().set({ autoplayBlocked: true }),
     });
     if (this.disposed || gen !== this.attachGen) {
       player.destroy();
@@ -158,7 +164,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), isOwner: m.isOwner, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -194,6 +200,9 @@ export class RoomSession {
         break;
       case "settings":
         store.set({ settings: m.settings });
+        break;
+      case "waiting":
+        store.set({ waiting: m.names });
         break;
       case "unplayable":
         store.set({ unplayable: this.toLocalUnplayable(m.unplayable) });
@@ -247,6 +256,11 @@ export class RoomSession {
   }
   private toLocalUnplayable(u: Unplayable | null) {
     return u ? { videoId: u.videoId, code: u.code, reason: u.reason, skipAt: u.skipInMs === null ? null : Date.now() + u.skipInMs } : null;
+  }
+  /** PLY-10: the person tapped the banner. */
+  startAfterBlock() {
+    useRoom.getState().set({ autoplayBlocked: false });
+    this.engine?.startAfterBlock();
   }
   /** Stay on the broken video's card instead of skipping (QUEUE-09). */
   stay() {

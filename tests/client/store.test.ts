@@ -26,3 +26,11 @@ describe("player notices and sync chip", () => {
     expect(chipFor({ conn: connected, calibrated: true, engineSyncing: false, playback: pb })).toEqual({ tone: "green", label: "In sync" });
   });
 });
+
+describe("waiting chip", () => {
+  it("[SYNC-10] the chip is grey and names who the room is waiting for", () => {
+    const connected = { s: "connected" } as never;
+    const pb = { videoId: "dQw4w9WgXcQ" } as never;
+    expect(chipFor({ conn: connected, calibrated: true, engineSyncing: false, playback: pb, waiting: ["Bo", "Cy"] })).toEqual({ tone: "grey", label: "Waiting for Bo, Cy" });
+  });
+});

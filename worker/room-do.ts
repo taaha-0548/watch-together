@@ -23,6 +23,7 @@ import {
 import { metadata } from "./metadata";
 import { AUTO_SKIP_MS, describePlayerError } from "../shared/player-errors";
 import { check, type Action } from "../shared/permissions";
+import { expectedPosition, formatTime } from "../shared/sync-math";
 import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
@@ -37,6 +38,8 @@ interface Attachment {
   replaced?: boolean;
   /** Proved knowledge of the owner token at hello (hash compare). */
   isOwner?: boolean;
+  /** Last player state this member reported (Wait for everyone, section 4.6). Absent = never reported (no player). */
+  ps?: "loading" | "buffering" | "ready" | "playing";
   /** Recent chat send times for the 5 msgs / 3 s limit (kept here so it survives hibernation). */
   sent?: number[];
   lastTypingAt?: number;
@@ -144,6 +147,73 @@ export class RoomDO extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'unplayable'");
     await this.clearDeadline("skip");
     this.broadcast({ type: "unplayable", unplayable: null });
+  }
+
+  /** Members whose player is loading or buffering right now. */
+  private blockingMembers(exclude?: WebSocket): Member[] {
+    const out: Member[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude) continue;
+      const a = this.attachment(ws);
+      if (a && !a.replaced && (a.ps === "loading" || a.ps === "buffering")) out.push({ userId: a.userId, name: a.name });
+    }
+    return out;
+  }
+
+  private setPs(ws: WebSocket, ps: NonNullable<Attachment["ps"]>) {
+    const a = this.attachment(ws);
+    if (a && a.ps !== ps) ws.serializeAttachment({ ...a, ps } satisfies Attachment);
+  }
+
+  /**
+   * Wait for everyone (section 4.6). Re-evaluated on every player report, setting change and departure.
+   * @state PB-07 — playing + someone loading/buffering + setting on: pause with cause 'auto-wait' and say who we wait for.
+   * @state PB-08 — an auto-wait pause (and only that: a manual pause is never touched) resumes from the same position once nobody is blocking.
+   * @state MEM-02 — a departing member stops blocking: onSocketGone calls this with the closing socket excluded.
+   */
+  private syncWait(now: number, exclude?: WebSocket) {
+    const pb = this.getPlayback();
+    const blockers = this.getSettings().waitForEveryone ? this.blockingMembers(exclude) : [];
+    let cur = pb;
+    let line: string | null = null;
+    if (pb.videoId && pb.status === "playing" && blockers.length > 0) {
+      cur = { ...pb, status: "paused", posAtRef: expectedPosition(pb, now), refServerTime: now, cause: "auto-wait", setBy: null, seq: pb.seq + 1 };
+      line = `Waiting for ${blockers.map((b) => b.name).join(", ")}…`;
+    } else if (pb.status === "paused" && pb.cause === "auto-wait" && blockers.length === 0) {
+      cur = { ...pb, status: "playing", refServerTime: now, cause: "play", setBy: null, seq: pb.seq + 1 };
+    }
+    if (cur !== pb) {
+      try {
+        this.persistPlayback(cur);
+      } catch {
+        return; // the next report re-evaluates
+      }
+      this.broadcast({ type: "playback", playback: cur, serverNow: now });
+      if (line) this.broadcast({ type: "system", text: line, t: now });
+    }
+    const names = cur.status === "paused" && cur.cause === "auto-wait" ? blockers.map((b) => b.name) : [];
+    if (JSON.stringify(names) !== (this.getMeta("waiting") ?? "[]")) {
+      this.putMeta("waiting", JSON.stringify(names));
+      this.broadcast({ type: "waiting", names });
+    }
+  }
+
+  /**
+   * @state PB-04 — a load of a different video, with Wait for everyone on and at least one member whose player has
+   * reported before, starts paused (auto-wait) and plays from the start position once all of them are ready.
+   * Members who never had a player (blocked script) don't block. Re-loading the same video needs no wait: nothing reloads.
+   */
+  private afterLoad(prev: Playback, loaded: Playback, now: number): Playback {
+    if (!this.getSettings().waitForEveryone || prev.videoId === loaded.videoId) return loaded;
+    let any = false;
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = this.attachment(ws);
+      if (a && !a.replaced && a.ps !== undefined) {
+        this.setPs(ws, "loading");
+        any = true;
+      }
+    }
+    return any ? { ...loaded, status: "paused", cause: "auto-wait", refServerTime: now } : loaded;
   }
 
   private getQueue(): QueueItem[] {
@@ -275,8 +345,10 @@ export class RoomDO extends DurableObject<Env> {
       const taken = takeItem(q, msg.itemId);
       if (!taken) return; // already played or removed by someone else
       const now = Date.now();
-      const res = reducePlayback(this.getPlayback(), { name: "load", videoId: taken.item.videoId, startAt: taken.item.startAt }, { now, by });
+      const before = this.getPlayback();
+      const res = reducePlayback(before, { name: "load", videoId: taken.item.videoId, startAt: taken.item.startAt }, { now, by });
       if (!res.ok) return;
+      res.playback = this.afterLoad(before, res.playback, now);
       try {
         this.putQueue(taken.rest);
         this.persistPlayback(res.playback);
@@ -288,6 +360,7 @@ export class RoomDO extends DurableObject<Env> {
       this.broadcast({ type: "queue", queue: taken.rest });
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       this.broadcast({ type: "system", text: `${att.name} played ${taken.item.title}`, t: Date.now() });
+      this.syncWait(Date.now());
       return;
     }
     if (next === q) return;
@@ -367,6 +440,7 @@ export class RoomDO extends DurableObject<Env> {
         queue: this.getQueue(),
         settings: this.getSettings(),
         unplayable: this.unplayableView(Date.now()),
+        waiting: JSON.parse(this.getMeta("waiting") ?? "[]") as string[],
         isOwner: !!isOwner,
         serverNow: Date.now(),
         chat: history.messages,
@@ -395,6 +469,16 @@ export class RoomDO extends DurableObject<Env> {
     }
 
     if (msg.type === "player") {
+      {
+        const cur = this.getPlayback();
+        if (msg.videoId === undefined || msg.videoId === cur.videoId) {
+          const ps = msg.state === "loading" || msg.state === "buffering" || msg.state === "playing" ? msg.state : msg.state === "ready" || msg.state === "error" ? "ready" : null;
+          if (ps) {
+            this.setPs(ws, ps);
+            this.syncWait(Date.now());
+          }
+        }
+      }
       const pb = this.getPlayback();
       // Duration is only trusted for the video that is currently loaded (PB-03 clamp).
       if (msg.state === "ready" && msg.duration && msg.videoId === pb.videoId && pb.duration !== msg.duration) {
@@ -432,6 +516,7 @@ export class RoomDO extends DurableObject<Env> {
           const loaded = upcoming
             ? reducePlayback(next, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } })
             : null;
+          if (loaded?.ok) loaded.playback = this.afterLoad(next, loaded.playback, now);
           try {
             if (upcoming && loaded?.ok) {
               this.putQueue(upcoming.rest);
@@ -446,6 +531,7 @@ export class RoomDO extends DurableObject<Env> {
             this.broadcast({ type: "queue", queue: upcoming.rest });
             this.broadcast({ type: "playback", playback: loaded.playback, serverNow: Date.now() });
             this.broadcast({ type: "system", text: `Up next: ${upcoming.item.title}`, t: Date.now() });
+            this.syncWait(Date.now());
           } else {
             this.broadcast({ type: "playback", playback: next, serverNow: Date.now() });
             this.broadcast({ type: "system", text: "The video ended", t: Date.now() });
@@ -480,6 +566,7 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       this.broadcast({ type: "settings", settings: next });
+      this.syncWait(Date.now());
       return;
     }
 
@@ -493,7 +580,29 @@ export class RoomDO extends DurableObject<Env> {
       // baseSeq staleness rejection (decided OPEN-01): the later arrival wins and each applied change gets its own seq.
       if (!this.allowed(ws, att, "playback")) return;
       const pb = this.getPlayback();
+      const waiting = pb.status === "paused" && pb.cause === "auto-wait";
+      if (waiting && msg.cmd.name === "pause") {
+        // a manual pause while waiting becomes a real pause: nothing will resume it by itself (PB-08)
+        const manual: Playback = { ...pb, cause: "pause", setBy: { userId: att.userId, name: att.name }, seq: pb.seq + 1 };
+        try {
+          this.persistPlayback(manual);
+        } catch {
+          send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+          return;
+        }
+        this.broadcast({ type: "playback", playback: manual, serverNow: Date.now() });
+        this.broadcast({ type: "system", text: `${att.name} paused at ${formatTime(manual.posAtRef)}`, t: Date.now() });
+        this.syncWait(Date.now());
+        return;
+      }
       const res = reducePlayback(pb, msg.cmd, { now: Date.now(), by: { userId: att.userId, name: att.name } });
+      if (res.ok && res.changed && msg.cmd.name === "load") res.playback = this.afterLoad(pb, res.playback, Date.now());
+      if (res.ok && res.changed && waiting && msg.cmd.name === "play") {
+        // @state SYNC-10 — "Play anyway": playing during an auto-wait skips the wait for everyone who was blocking (decided OPEN-03).
+        // @state PB-11 — a play during the load wait ends it like force-play; pause/seek just move the target the room starts from.
+        for (const ws2 of this.ctx.getWebSockets()) if (this.attachment(ws2)?.ps === "loading" || this.attachment(ws2)?.ps === "buffering") this.setPs(ws2, "ready");
+        res.system = `${att.name} skipped the wait`;
+      }
       if (!res.ok) {
         send(ws, { type: "error", code: "rejected", message: res.reason });
         return;
@@ -510,6 +619,7 @@ export class RoomDO extends DurableObject<Env> {
       // ... then broadcast (ROOM-03).
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       if (res.system) this.broadcast({ type: "system", text: res.system, t: Date.now() });
+      this.syncWait(Date.now());
       return;
     }
 
@@ -591,6 +701,7 @@ export class RoomDO extends DurableObject<Env> {
     const att = this.attachment(ws);
     if (att?.replaced) return; // a newer socket for the same client already took over
     this.broadcast({ type: "members", members: this.members(ws) }, ws);
+    this.syncWait(Date.now(), ws);
     if (att) {
       // @state MEM-02 — the "left" line waits out the grace window, so a refresh says nothing.
       this.putMeta(`leftname:${att.userId}`, att.name);
@@ -643,6 +754,7 @@ export class RoomDO extends DurableObject<Env> {
         if (u && u.videoId === pb.videoId && u.skipAt !== null && upcoming) {
           const res = reducePlayback(pb, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } });
           if (res.ok) {
+            res.playback = this.afterLoad(pb, res.playback, now);
             try {
               this.putQueue(upcoming.rest);
               this.persistPlayback(res.playback);
@@ -654,6 +766,7 @@ export class RoomDO extends DurableObject<Env> {
             this.broadcast({ type: "queue", queue: upcoming.rest });
             this.broadcast({ type: "playback", playback: res.playback, serverNow: now });
             this.broadcast({ type: "system", text: `Skipped to: ${upcoming.item.title}`, t: now });
+            this.syncWait(now);
           }
         }
       }

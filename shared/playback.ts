@@ -69,7 +69,7 @@ export function reducePlayback(pb: Playback, cmd: CmdBody, ctx: CmdContext): Red
       if (pb.status === "paused" && pos === pb.posAtRef) return { ok: true, changed: false, playback: pb, system: null }; // already there
       const next = bump(
         pb,
-        { posAtRef: pos, refServerTime: ctx.now, cause: "seek", lastSeek: { fromPos: here, seq: pb.seq + 1, at: ctx.now } },
+        { posAtRef: pos, refServerTime: ctx.now, cause: pb.status === "paused" && pb.cause === "auto-wait" ? "auto-wait" : "seek", lastSeek: { fromPos: here, seq: pb.seq + 1, at: ctx.now } },
         ctx,
       );
       return { ok: true, changed: true, playback: next, system: `${who} jumped to ${formatTime(pos)}` };
