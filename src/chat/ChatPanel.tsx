@@ -293,6 +293,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                     onReply={() => {
                       setStore({ replyTo: r.item!.msg.id });
                       setSelected(null);
+                      composer.current?.focus({ preventScroll: true }); // straight into the box, inside the click so a phone raises its keyboard
                     }}
                     onJump={jump}
                     selected={selected === r.item.msg.id}
