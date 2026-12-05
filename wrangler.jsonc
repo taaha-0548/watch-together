@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "watch-together",
+  "name": "watcher",
   "compatibility_date": "2026-12-04",
   "main": "./worker/index.ts",
   "upload_source_maps": true,

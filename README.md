@@ -47,7 +47,7 @@ npx wrangler login                 # opens a browser; log in to your Cloudflare 
 npm run deploy                     # builds, then `wrangler deploy`
 ```
 
-The first deploy creates the Worker `watch-together` and its Durable Object, and prints a `https://watch-together.<your-subdomain>.workers.dev` address.
+The first deploy creates the Worker `watcher` (the `name` in `wrangler.jsonc`) and its Durable Object, and prints a `https://watcher.<your-subdomain>.workers.dev` address.
 Open it, create a room, and share the link.
 
 - The Durable Object is declared with `new_sqlite_classes` (required on the free plan), so no migration step is needed.
@@ -70,7 +70,7 @@ spec's section 10.1 experiment has been run on a real DVR stream.
 
 ### Custom domain (optional)
 
-Your domain must be on Cloudflare (nameservers pointed at it). In the dashboard open **Workers & Pages → watch-together →
+Your domain must be on Cloudflare (nameservers pointed at it). In the dashboard open **Workers & Pages → watcher →
 Settings → Domains & Routes → Add → Custom domain** and enter a name such as `watch.example.com`. Cloudflare creates the
 DNS record and certificate. After that, turn on HSTS under **SSL/TLS → Edge Certificates** if you want it.
 
