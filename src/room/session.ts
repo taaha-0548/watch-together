@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg, type Settings, type Unplayable } from "../../shared/protocol";
 import { expectedPosition } from "../../shared/sync-math";
-import { getClientId, readLocal } from "../app/storage";
+import { getClientId, readLocal, writeLocal } from "../app/storage";
 import * as chat from "../chat/chat-state";
 import { createYouTubePlayer, loadYouTubeApi } from "../player/youtube";
 import { ClockSync, RECALIBRATE_MS } from "../sync/clock";
@@ -29,7 +29,8 @@ export class RoomSession {
       openSocket: () => openRoomSocket(this.roomId),
       hello: () => {
         const ownerToken = readLocal(`wt.owner.${this.roomId}`);
-        return { type: "hello", v: PROTOCOL_VERSION, name: this.name, clientId: getClientId(), ...(ownerToken ? { ownerToken } : {}) };
+        const passcode = readLocal(`wt.pass.${this.roomId}`);
+        return { type: "hello", v: PROTOCOL_VERSION, name: this.name, clientId: getClientId(), ...(ownerToken ? { ownerToken } : {}), ...(passcode ? { passcode } : {}) };
       },
       isOnline: () => navigator.onLine,
       now: () => performance.now(),
@@ -48,8 +49,9 @@ export class RoomSession {
   }
 
   // ---- lifecycle ------------------------------------------------------------
-  join(name: string) {
+  join(name: string, passcode?: string) {
     this.name = name;
+    if (passcode) writeLocal(`wt.pass.${this.roomId}`, passcode);
     useRoom.getState().set({ isOwner: !!readLocal(`wt.owner.${this.roomId}`) });
     this.connector.start();
   }
@@ -168,7 +170,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, videoInfo: m.videoInfo, isOwner: m.isOwner, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, videoInfo: m.videoInfo, room: m.room, isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -204,6 +206,9 @@ export class RoomSession {
         break;
       case "settings":
         store.set({ settings: m.settings });
+        break;
+      case "roomFlags":
+        store.set({ room: m.room });
         break;
       case "videoInfo":
         store.set({ videoInfo: m.info });
@@ -369,6 +374,20 @@ export class RoomSession {
   }
   noteInteraction() {
     this.engine?.noteInteraction();
+  }
+  /** CONN-09: try again with a passcode (the name is already known). */
+  retryWithPasscode(passcode: string) {
+    writeLocal(`wt.pass.${this.roomId}`, passcode);
+    this.connector.start();
+  }
+  setPasscode(passcode: string | null) {
+    this.connector.send({ type: "room.setPasscode", passcode });
+  }
+  lockRoom(locked: boolean) {
+    this.connector.send({ type: "room.lock", locked });
+  }
+  kick(userId: string) {
+    this.connector.send({ type: "kick", userId });
   }
   /** "Use here" after another tab replaced us (CONN-13). */
   useHere() {

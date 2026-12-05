@@ -94,3 +94,21 @@ describe("connection state machine", () => {
     expect(connReducer(r, { t: "join" })).toEqual({ s: "connecting", attempt: 0 });
   });
 });
+
+describe("access outcomes", () => {
+  it("[CONN-09] a refusal at the door is a terminal screen with its reason (no reconnect loop), and a new passcode can retry", () => {
+    const s = run(initialConn, { t: "join" }, { t: "open" }, { t: "close", code: CLOSE.unauthorized, reason: "wrong-passcode" });
+    expect(s).toEqual({ s: "unauthorized", reason: "wrong-passcode" });
+    expect(connReducer(s, { t: "offline" })).toBe(s);
+    expect(connReducer(s, { t: "join" })).toEqual({ s: "connecting", attempt: 0 });
+    expect(run(initialConn, { t: "join" }, { t: "close", code: CLOSE.unauthorized, reason: "locked" })).toEqual({ s: "unauthorized", reason: "locked" });
+    expect(run(initialConn, { t: "join" }, { t: "close", code: CLOSE.unauthorized })).toEqual({ s: "unauthorized", reason: "passcode-required" });
+  });
+
+  it("[CONN-10] being removed never auto-reconnects", () => {
+    const s = run(connected, { t: "close", code: CLOSE.kicked, reason: "kicked" });
+    expect(s).toEqual({ s: "kicked" });
+    expect(connReducer(s, { t: "retry" })).toBe(s);
+    expect(connReducer(s, { t: "offline" })).toBe(s);
+  });
+});

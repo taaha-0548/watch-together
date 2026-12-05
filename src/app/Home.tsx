@@ -8,6 +8,7 @@ export function Home() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passcode, setPasscode] = useState("");
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -17,7 +18,7 @@ export function Home() {
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, ...(passcode.trim() ? { passcode: passcode.trim() } : {}) }),
       });
       if (!res.ok) throw new Error(String(res.status));
       const { roomId, ownerToken } = CreateRoomResponse.parse(await res.json());
@@ -59,6 +60,18 @@ export function Home() {
                 {busy ? "Creating…" : "Create room"}
               </button>
             </div>
+            <label htmlFor="room-passcode" className="mt-4 block text-sm text-muted">
+              Passcode, if you want people to need one
+            </label>
+            <input
+              id="room-passcode"
+              type="password"
+              autoComplete="new-password"
+              className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2.5 text-base outline-none focus:border-signal"
+              value={passcode}
+              maxLength={64}
+              onChange={(e) => setPasscode(e.target.value)}
+            />
             {error && (
               <p role="alert" className="mt-3 text-sm text-danger">
                 {error}

@@ -19,7 +19,7 @@ app.post("/api/rooms", async (c) => {
   const roomId = b64url(crypto.getRandomValues(new Uint8Array(16))); // 128-bit
   const ownerToken = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const stub = c.env.ROOM.get(c.env.ROOM.idFromName(roomId));
-  const ok = await stub.init(body.data.name || "Watch party", await sha256Hex(ownerToken));
+  const ok = await stub.init(body.data.name || "Watch party", await sha256Hex(ownerToken), body.data.passcode);
   if (!ok) return c.json({ error: "collision" }, 500);
   return c.json({ roomId, ownerToken }, 201);
 });

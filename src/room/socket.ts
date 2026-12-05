@@ -15,6 +15,6 @@ export function openRoomSocket(roomId: string): SocketLike {
   };
   ws.onopen = () => sock.onopen?.();
   ws.onmessage = (e) => sock.onmessage?.({ data: e.data });
-  ws.onclose = (e) => sock.onclose?.({ code: e.code });
+  ws.onclose = (e) => sock.onclose?.({ code: e.code, reason: e.reason });
   return sock;
 }

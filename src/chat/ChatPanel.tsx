@@ -26,6 +26,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   const [tab, setTab] = useState<"chat" | "queue" | "people">("chat");
   const [renaming, setRenaming] = useState(false);
   const queueCount = useRoom((s) => s.queue.length);
+  const owner = useRoom((s) => s.isOwner);
   const [shortcuts, setShortcuts] = useState(() => readLocal("wt.shortcuts") !== "off");
   const [nameDraft, setNameDraft] = useState("");
   const [unread, setUnread] = useState(0);
@@ -198,6 +199,15 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                         Rename
                       </button>
                     </>
+                  )}
+                  {m.userId !== userId && owner && (
+                    <button
+                      className="min-h-9 rounded-md px-2 text-sm text-muted hover:bg-hover hover:text-danger"
+                      aria-label={`Remove ${m.name} from the room`}
+                      onClick={() => session.kick(m.userId)}
+                    >
+                      Remove
+                    </button>
                   )}
                 </>
               )}

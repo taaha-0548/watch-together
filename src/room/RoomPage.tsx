@@ -19,6 +19,8 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const conn = useRoom((s) => s.conn);
   const [name, setName] = useState(() => readLocal("wt.name") ?? "");
   const [preview, setPreview] = useState<string[] | null>(null);
+  const [access, setAccess] = useState({ passcodeRequired: false, locked: false });
+  const [passcode, setPasscode] = useState("");
   const [roomTitle, setRoomTitle] = useState("");
   const [roomGone, setRoomGone] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
@@ -50,6 +52,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
         if (res.ok) {
           const p = PreviewSchema.parse(await res.json());
           setPreview(p.members);
+          setAccess({ passcodeRequired: p.passcodeRequired, locked: p.locked });
           setRoomTitle(p.roomName);
         }
       })
@@ -65,7 +68,12 @@ export function RoomPage({ roomId }: { roomId: string }) {
     if (!trimmed) return;
     writeLocal("wt.name", trimmed);
     writeLocal(`wt.joined.${roomId}`, trimmed);
-    session.current?.join(trimmed);
+    session.current?.join(trimmed, passcode.trim() || undefined);
+  }
+
+  function retry(e: React.FormEvent) {
+    e.preventDefault();
+    if (passcode.trim()) session.current?.retryWithPasscode(passcode.trim());
   }
 
   if (roomGone || conn.s === "gone") {
@@ -95,6 +103,48 @@ export function RoomPage({ roomId }: { roomId: string }) {
       </Screen>
     );
   }
+  if (conn.s === "kicked") {
+    return (
+      <Screen title="You were removed from this room" body="The owner removed you. You can ask them for a new link if this was a mistake.">
+        <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" href="/">
+          Back to the start
+        </a>
+      </Screen>
+    );
+  }
+  if (conn.s === "unauthorized") {
+    if (conn.reason === "locked") {
+      return <Screen title="This room is locked" body="The owner has stopped new people from joining. Ask them to unlock it." />;
+    }
+    if (conn.reason === "throttled") {
+      return <Screen title="Too many wrong passcodes" body="Wait a minute, then try again." />;
+    }
+    return (
+      <Screen title="This room needs a passcode" body={conn.reason === "wrong-passcode" ? "That passcode didn’t work. Try again." : "Ask whoever invited you for the passcode."}>
+        <form onSubmit={retry} className="mt-6 text-left">
+          <label className="text-sm text-muted" htmlFor="room-pass">
+            Passcode
+          </label>
+          <input
+            id="room-pass"
+            type="password"
+            autoComplete="off"
+            autoFocus
+            className="mt-1 w-full rounded-md border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
+            value={passcode}
+            maxLength={64}
+            onChange={(e) => setPasscode(e.target.value)}
+          />
+          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-on-signal disabled:opacity-40" disabled={!passcode.trim()}>
+            Join room
+          </button>
+        </form>
+      </Screen>
+    );
+  }
+  if (conn.s === "gate" && access.locked && !autoName) {
+    return <Screen title={roomTitle || "This room is locked"} body="The owner has stopped new people from joining. Ask them to unlock it." />;
+  }
   if (conn.s === "gate" && !autoName) {
     return (
       <Screen title={roomTitle || "Join room"} body={preview === null ? "" : preview.length ? "Here now" : "Nobody is here yet — you’ll be first."}>
@@ -123,7 +173,23 @@ export function RoomPage({ roomId }: { roomId: string }) {
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-on-signal disabled:opacity-40" disabled={!name.trim()}>
+          {access.passcodeRequired && (
+            <>
+              <label className="mt-4 block text-sm text-muted" htmlFor="gate-pass">
+                Room passcode
+              </label>
+              <input
+                id="gate-pass"
+                type="password"
+                autoComplete="off"
+                className="mt-1 w-full rounded-md border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
+                value={passcode}
+                maxLength={64}
+                onChange={(e) => setPasscode(e.target.value)}
+              />
+            </>
+          )}
+          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-on-signal disabled:opacity-40" disabled={!name.trim() || (access.passcodeRequired && !passcode.trim())}>
             Join room
           </button>
         </form>

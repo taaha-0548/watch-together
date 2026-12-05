@@ -1,5 +1,5 @@
 import type { Member } from "../../shared/protocol";
-import { CLOSE } from "../../shared/protocol";
+import { CLOSE, UnauthorizedReason } from "../../shared/protocol";
 
 /** Handshake must finish within this many ms (CONN-05). */
 export const HANDSHAKE_TIMEOUT_MS = 10_000;
@@ -13,6 +13,8 @@ export type ConnState =
   | { s: "reconnecting"; attempt: number } // CONN-07
   | { s: "offline" } // CONN-08
   | { s: "replaced" } // CONN-13: this tab was superseded by a newer one
+  | { s: "unauthorized"; reason: UnauthorizedReason } // CONN-09: passcode needed/wrong, or the room is locked
+  | { s: "kicked" } // CONN-10
   | { s: "gone" } // CONN-11
   | { s: "mismatch" }; // CONN-12
 
@@ -21,7 +23,7 @@ export type ConnEvent =
   | { t: "open" }
   | { t: "welcome"; userId: string; roomName: string; members: Member[] }
   | { t: "members"; members: Member[] }
-  | { t: "close"; code: number }
+  | { t: "close"; code: number; reason?: string }
   | { t: "handshake-timeout" }
   | { t: "retry" }
   | { t: "offline" }
@@ -29,7 +31,7 @@ export type ConnEvent =
 
 export const initialConn: ConnState = { s: "gate" };
 
-const isTerminal = (s: ConnState) => s.s === "gone" || s.s === "mismatch" || s.s === "replaced";
+const isTerminal = (s: ConnState) => s.s === "gone" || s.s === "mismatch" || s.s === "replaced" || s.s === "unauthorized" || s.s === "kicked";
 const attemptOf = (s: ConnState): number =>
   s.s === "connecting" || s.s === "handshaking" || s.s === "reconnecting" ? s.attempt : 0;
 
@@ -37,7 +39,7 @@ export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
   switch (ev.t) {
     case "join":
       // @state CONN-04 — only the gate (or a superseded tab choosing "Use here") may start a connection.
-      return state.s === "gate" || state.s === "replaced" ? { s: "connecting", attempt: 0 } : state;
+      return state.s === "gate" || state.s === "replaced" || state.s === "unauthorized" ? { s: "connecting", attempt: 0 } : state;
     case "retry":
       // @state CONN-04 — a reconnect attempt is a normal connecting state (still one socket per tab).
       return state.s === "reconnecting" ? { s: "connecting", attempt: state.attempt } : state;
@@ -61,6 +63,10 @@ export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
       // @state CONN-05 — 10 s without `welcome` => CONN-07.
       return state.s === "handshaking" ? { s: "reconnecting", attempt: state.attempt + 1 } : state;
     case "close":
+      // @state CONN-09 — refused at the door: no reconnect loop; the screen offers a retry with a passcode where one could help.
+      if (ev.code === CLOSE.unauthorized) return { s: "unauthorized", reason: UnauthorizedReason.safeParse(ev.reason).data ?? "passcode-required" };
+      // @state CONN-10 — removed by the owner: never auto-reconnect.
+      if (ev.code === CLOSE.kicked) return { s: "kicked" };
       // @state CONN-11 — never auto-reconnect to a vanished room.
       if (ev.code === CLOSE.roomGone) return { s: "gone" };
       // @state CONN-12 — no partial operation on a version mismatch.

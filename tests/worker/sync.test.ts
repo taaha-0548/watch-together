@@ -55,7 +55,7 @@ describe("playback over the real Durable Object", () => {
     await join(body.roomId, "Ali");
     const res = await exports.default.fetch(`${ORIGIN}/api/rooms/${body.roomId}/preview`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ roomName: "Gate test", passcodeRequired: false, members: ["Ali"] });
+    expect(await res.json()).toEqual({ roomName: "Gate test", passcodeRequired: false, locked: false, members: ["Ali"] });
   });
 
   it("[CONN-13] the same clientId connecting again replaces the old socket (4006) and keeps one presence", async () => {

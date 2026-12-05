@@ -15,6 +15,8 @@ import {
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
   type Member,
+  type RoomFlags,
+  type UnauthorizedReason,
   type Playback,
   type Settings,
   type QueueItem,
@@ -28,7 +30,7 @@ import { expectedPosition, formatTime } from "../shared/sync-math";
 import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
-import { sha256Hex } from "./hash";
+import { sha256Hex, timingSafeEqualHex } from "./hash";
 
 /** Per-socket data kept via serializeAttachment (limit 16,384 bytes; we use ~150). */
 interface Attachment {
@@ -40,6 +42,8 @@ interface Attachment {
   /** Proved knowledge of the owner token at hello (hash compare). */
   isOwner?: boolean;
   /** Last player state this member reported (Wait for everyone, section 4.6). Absent = never reported (no player). */
+  /** Removed by the owner: the close is deliberate, so no "left" line (CONN-10). */
+  kicked?: boolean;
   ps?: "loading" | "buffering" | "ready" | "playing" | "ad";
   /** Recent chat send times for the 5 msgs / 3 s limit (kept here so it survives hibernation). */
   sent?: number[];
@@ -156,7 +160,7 @@ export class RoomDO extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       const a = this.attachment(ws);
-      if (a && !a.replaced && (a.ps === "loading" || a.ps === "buffering" || a.ps === "ad")) out.push({ userId: a.userId, name: a.name });
+      if (a && !a.replaced && !a.kicked && (a.ps === "loading" || a.ps === "buffering" || a.ps === "ad")) out.push({ userId: a.userId, name: a.name });
     }
     return out;
   }
@@ -311,16 +315,70 @@ export class RoomDO extends DurableObject<Env> {
    * RPC, called only by POST /api/rooms.
    * @state ROOM-02 — everything is persisted before the caller can return 201.
    */
-  async init(roomName: string, ownerHash: string): Promise<boolean> {
+  async init(roomName: string, ownerHash: string, passcode?: string): Promise<boolean> {
     if (this.isCreated()) return false; // never overwrite an existing room
+    const pw = passcode ? await this.hashNewPasscode(passcode) : null;
     this.ctx.storage.transactionSync(() => {
       this.putMeta("room_name", roomName);
       this.putMeta("owner_hash", ownerHash);
       this.putMeta("created_at", String(Date.now()));
+      if (pw) {
+        this.putMeta("pass_salt", pw.salt);
+        this.putMeta("pass_hash", pw.hash);
+      }
       this.persistPlayback(initialPlayback(Date.now()));
     });
     await this.setDeadline("expire", Date.now() + EXPIRY_MS); // empty rooms expire too
     return true;
+  }
+
+  /** sha256 of salt:passcode as the spec says (section 7); the throttle in authorize() is what limits guessing. */
+  private async hashNewPasscode(passcode: string): Promise<{ salt: string; hash: string }> {
+    const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return { salt, hash: await sha256Hex(`${salt}:${passcode}`) };
+  }
+
+  private roomFlags(): RoomFlags {
+    return { locked: this.getMeta("locked") === "1", passcode: this.getMeta("pass_hash") !== null };
+  }
+  private getAllow(): string[] {
+    const raw = this.getMeta("allow");
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+  private currentClientIds(): string[] {
+    const out: string[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = this.attachment(ws);
+      if (a && !a.replaced && !a.kicked) out.push(a.clientId);
+    }
+    return out;
+  }
+
+  /**
+   * Who may join (null = welcome). Owners always may. A browser that was grandfathered when the room was locked or the
+   * passcode changed may come back without the passcode. Being connected is not enough: a refused join must never
+   * be able to replace a real member's connection.
+   * @state ROOM-06 — locked: new joins are refused with reason "locked"; existing members are unaffected.
+   * @state CONN-09 — wrong/missing passcode: refused with a typed reason and nothing else; 10 wrong tries a minute throttle the room.
+   * @state PERM-07 — members present at the change keep their right to rejoin; everyone else needs the new passcode.
+   */
+  private async authorize(clientId: string, passcode: string | undefined, isOwner: boolean, now: number): Promise<UnauthorizedReason | null> {
+    if (isOwner) return null;
+    if (this.getAllow().includes(clientId)) return null;
+    if (this.getMeta("locked") === "1") return "locked";
+    const hash = this.getMeta("pass_hash");
+    if (!hash) return null;
+    const f = JSON.parse(this.getMeta("pass_fail") ?? '{"count":0,"since":0}') as { count: number; since: number };
+    if (f.count >= 10 && now - f.since < 60_000) return "throttled";
+    if (!passcode) return "passcode-required";
+    const given = await sha256Hex(`${this.getMeta("pass_salt")}:${passcode}`);
+    if (timingSafeEqualHex(given, hash)) {
+      if (f.count) this.putMeta("pass_fail", JSON.stringify({ count: 0, since: now }));
+      return null;
+    }
+    const fresh = now - f.since >= 60_000;
+    this.putMeta("pass_fail", JSON.stringify({ count: (fresh ? 0 : f.count) + 1, since: fresh ? now : f.since }));
+    return "wrong-passcode";
   }
 
   /** RPC for the join gate. Returns null when the room does not exist. */
@@ -328,8 +386,10 @@ export class RoomDO extends DurableObject<Env> {
     if (!this.isCreated()) return null;
     return {
       roomName: this.getMeta("room_name") ?? "",
-      passcodeRequired: false, // passcodes land in Phase 4
-      members: this.members().map((m) => m.name),
+      passcodeRequired: this.getMeta("pass_hash") !== null,
+      locked: this.getMeta("locked") === "1",
+      // nothing about who is here leaks to someone who has not got in (CONN-09)
+      members: this.getMeta("pass_hash") !== null || this.getMeta("locked") === "1" ? [] : this.members().map((m) => m.name),
     };
   }
 
@@ -364,7 +424,7 @@ export class RoomDO extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       const a = this.attachment(ws);
-      if (a && !a.replaced) out.push({ userId: a.userId, name: a.name });
+      if (a && !a.replaced && !a.kicked) out.push({ userId: a.userId, name: a.name });
     }
     return out;
   }
@@ -373,7 +433,12 @@ export class RoomDO extends DurableObject<Env> {
     const data = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.attachment(ws);
-      if (ws !== exclude && a && !a.replaced) ws.send(data);
+      if (ws === exclude || !a || a.replaced || a.kicked) continue;
+      try {
+        ws.send(data);
+      } catch {
+        /* a socket that is closing must not stop everyone else hearing the message */
+      }
     }
   }
 
@@ -468,6 +533,15 @@ export class RoomDO extends DurableObject<Env> {
       // Stable identity per browser profile: a refresh or reconnect is the same member (their old messages stay 'mine').
       // Hashed so other members never learn the clientId (it would let them replace this person's connection).
       const userId = (await sha256Hex(`uid:${msg.clientId}`)).slice(0, 24);
+      const ownerHash0 = this.getMeta("owner_hash");
+      const isOwner0 = !!msg.ownerToken && !!ownerHash0 && (await sha256Hex(msg.ownerToken)) === ownerHash0;
+      const denied = await this.authorize(msg.clientId, msg.passcode, isOwner0, Date.now());
+      if (denied) {
+        // CONN-09: the only thing that leaves the room is the reason; the member this might have replaced is untouched
+        send(ws, { type: "error", code: "rejected", message: denied });
+        ws.close(CLOSE.unauthorized, denied);
+        return;
+      }
       let replacedSomeone = false;
       // @state CONN-13 — one presence per clientId: the newest socket replaces older ones.
       for (const other of this.ctx.getWebSockets()) {
@@ -479,8 +553,7 @@ export class RoomDO extends DurableObject<Env> {
           other.close(CLOSE.replaced, "replaced");
         }
       }
-      const ownerHash = this.getMeta("owner_hash");
-      const isOwner = !!msg.ownerToken && !!ownerHash && (await sha256Hex(msg.ownerToken)) === ownerHash;
+      const isOwner = isOwner0;
       ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId, isOwner } satisfies Attachment);
       // @state ROOM-03 — someone is here: cancel the idle-expiry deadline.
       await this.clearDeadline("expire");
@@ -498,6 +571,7 @@ export class RoomDO extends DurableObject<Env> {
         settings: this.getSettings(),
         unplayable: this.unplayableView(Date.now()),
         videoInfo: this.getVideoInfo(),
+        room: this.roomFlags(),
         waiting: JSON.parse(this.getMeta("waiting") ?? "[]") as string[],
         isOwner: !!isOwner,
         serverNow: Date.now(),
@@ -616,6 +690,70 @@ export class RoomDO extends DurableObject<Env> {
       void this.clearDeadline("skip");
       this.broadcast({ type: "unplayable", unplayable: this.unplayableView(Date.now()) });
       this.broadcast({ type: "system", text: `${att.name} chose to stay on this video`, t: Date.now() });
+      return;
+    }
+
+    if (msg.type === "room.setPasscode") {
+      if (!this.allowed(ws, att, "settings")) return;
+      try {
+        if (msg.passcode === null) {
+          this.ctx.storage.sql.exec("DELETE FROM meta WHERE key IN ('pass_salt', 'pass_hash', 'pass_fail')");
+        } else {
+          const pw = await this.hashNewPasscode(msg.passcode);
+          this.putMeta("pass_salt", pw.salt);
+          this.putMeta("pass_hash", pw.hash);
+          this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'pass_fail'");
+        }
+        // PERM-07: whoever is here right now may still rejoin after a drop; everyone else needs the new passcode
+        this.putMeta("allow", JSON.stringify(this.currentClientIds()));
+      } catch {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+        return;
+      }
+      this.broadcast({ type: "roomFlags", room: this.roomFlags() });
+      this.broadcast({ type: "system", text: msg.passcode === null ? `${att.name} removed the room passcode` : `${att.name} changed the room passcode`, t: Date.now() });
+      return;
+    }
+
+    if (msg.type === "room.lock") {
+      if (!this.allowed(ws, att, "settings")) return;
+      try {
+        if (msg.locked) {
+          this.putMeta("locked", "1");
+          this.putMeta("allow", JSON.stringify([...new Set([...this.getAllow(), ...this.currentClientIds()])]));
+        } else {
+          this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'locked'");
+        }
+      } catch {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+        return;
+      }
+      this.broadcast({ type: "roomFlags", room: this.roomFlags() });
+      this.broadcast({ type: "system", text: msg.locked ? `${att.name} locked the room` : `${att.name} unlocked the room`, t: Date.now() });
+      return;
+    }
+
+    if (msg.type === "kick") {
+      // @state CONN-10 — the owner removes a member: their socket is closed with reason "kicked" and their client must not reconnect.
+      if (!this.allowed(ws, att, "moderate")) return;
+      if (msg.userId === att.userId) return;
+      let kickedName: string | null = null;
+      for (const other of this.ctx.getWebSockets()) {
+        const oa = this.attachment(other);
+        if (!oa || oa.replaced || oa.kicked || oa.userId !== msg.userId) continue;
+        kickedName = oa.name;
+        other.serializeAttachment({ ...oa, kicked: true } satisfies Attachment);
+        try {
+          this.putMeta("allow", JSON.stringify(this.getAllow().filter((id) => id !== oa.clientId)));
+        } catch {
+          /* the close below still removes them */
+        }
+        other.close(CLOSE.kicked, "kicked");
+      }
+      if (kickedName === null) return;
+      this.broadcast({ type: "members", members: this.members() });
+      this.broadcast({ type: "system", text: `${kickedName} was removed by ${att.name}`, t: Date.now() });
+      this.syncWait(Date.now());
       return;
     }
 
@@ -767,6 +905,12 @@ export class RoomDO extends DurableObject<Env> {
   private async onSocketGone(ws: WebSocket) {
     const att = this.attachment(ws);
     if (att?.replaced) return; // a newer socket for the same client already took over
+    if (att?.kicked) {
+      // removed on purpose: no "left" line, just the shorter list
+      this.broadcast({ type: "members", members: this.members(ws) }, ws);
+      this.syncWait(Date.now(), ws);
+      return;
+    }
     this.broadcast({ type: "members", members: this.members(ws) }, ws);
     this.syncWait(Date.now(), ws);
     if (att) {

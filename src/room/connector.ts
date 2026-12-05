@@ -21,7 +21,7 @@ export interface SocketLike {
   close(code?: number): void;
   onopen: (() => void) | null;
   onmessage: ((e: { data: unknown }) => void) | null;
-  onclose: ((e: { code: number }) => void) | null;
+  onclose: ((e: { code: number; reason?: string }) => void) | null;
 }
 
 export interface ConnectorDeps {
@@ -131,7 +131,7 @@ export class Connector {
       this.sock = null;
       this.clearHandshake();
       this.stopHeartbeat();
-      this.dispatch({ t: "close", code: e.code });
+      this.dispatch({ t: "close", code: e.code, reason: e.reason });
       this.scheduleRetryIfNeeded();
     };
   }

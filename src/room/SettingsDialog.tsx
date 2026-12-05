@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useRoom } from "./store";
 import type { RoomSession } from "./session";
 import { Icon } from "../ui/icons";
@@ -7,6 +7,8 @@ import { Icon } from "../ui/icons";
 export function SettingsDialog({ session, pillClass }: { session: RoomSession; pillClass: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const settings = useRoom((s) => s.settings);
+  const room = useRoom((s) => s.room);
+  const [pass, setPass] = useState("");
   const sel = "min-h-10 w-full rounded-md border border-line bg-bg px-3 text-sm";
   return (
     <>
@@ -46,6 +48,47 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
             <input type="checkbox" checked={settings.autoAdvance} onChange={(e) => session.updateSettings({ autoAdvance: e.target.checked })} />
             Play the next queued video when one ends
           </label>
+          <div className="border-t border-line pt-4">
+            <p className="text-sm font-medium">Who can join</p>
+            <label className="mt-2 flex min-h-10 items-center gap-3 text-sm">
+              <input type="checkbox" checked={room.locked} onChange={(e) => session.lockRoom(e.target.checked)} />
+              Lock the room: nobody new can join (people already here can reconnect)
+            </label>
+            <form
+              className="mt-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pass.trim()) {
+                  session.setPasscode(pass.trim());
+                  setPass("");
+                }
+              }}
+            >
+              <label htmlFor="settings-pass" className="text-sm text-muted">
+                {room.passcode ? "Change the passcode" : "Set a passcode"}
+              </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="settings-pass"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={64}
+                  className={`${sel} min-w-0 flex-1`}
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                />
+                <button className="min-h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-hover disabled:opacity-40" disabled={!pass.trim()}>
+                  Save
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-muted">People who are here now stay in. Everyone else needs the new passcode.</p>
+            </form>
+            {room.passcode && (
+              <button type="button" className="mt-2 min-h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-hover" onClick={() => session.setPasscode(null)}>
+                Remove the passcode
+              </button>
+            )}
+          </div>
         </div>
       </dialog>
     </>

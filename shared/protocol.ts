@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -20,11 +20,19 @@ export const CLOSE = {
   roomGone: 4004,
   versionMismatch: 4005,
   badOrigin: 4003,
+  /** Wrong/missing passcode, or the room is locked (CONN-09). The close reason says which. */
+  unauthorized: 4007,
+  /** The owner removed this member (CONN-10). */
+  kicked: 4008,
   /** Same clientId connected elsewhere: this socket was replaced (CONN-13). */
   replaced: 4006,
   tooBig: 1009,
 } as const;
 
+/** Why a join was refused (the WebSocket close reason for CLOSE.unauthorized). */
+export const UnauthorizedReason = z.enum(["passcode-required", "wrong-passcode", "locked", "throttled"]);
+export type UnauthorizedReason = z.infer<typeof UnauthorizedReason>;
+export const PasscodeSchema = z.string().min(1).max(64);
 export const NameSchema = z.string().trim().min(1).max(32);
 // ---- chat (section 5.6 / 11.9) ---------------------------------------------
 export const CHAT_MAX_CHARS = 1000;
@@ -90,6 +98,10 @@ export const UnplayableSchema = z.object({
 });
 export type Unplayable = z.infer<typeof UnplayableSchema>;
 
+// ---- access (passcode, lock) ----------------------------------------------------
+export const RoomFlagsSchema = z.object({ locked: z.boolean(), passcode: z.boolean() });
+export type RoomFlags = z.infer<typeof RoomFlagsSchema>;
+
 // ---- live detection (section 4.8 / 11.7) ---------------------------------------
 export const VideoInfoSchema = z.object({
   videoId: z.string(),
@@ -137,6 +149,7 @@ export const ClientMsg = z.discriminatedUnion("type", [
     clientId: z.string().min(8).max(64),
     /** Room creator's secret (kept in localStorage); lets the server recognise the owner (hash compare). */
     ownerToken: z.string().min(8).max(128).optional(),
+    passcode: PasscodeSchema.optional(),
   }),
   z.object({ type: z.literal("ping"), t0: z.number() }),
   z.object({ type: z.literal("cmd"), cmd: CmdBody }),
@@ -157,6 +170,10 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rename"), name: NameSchema }),
   /** "Stay" on the error card: cancel the automatic skip. */
   z.object({ type: z.literal("stay") }),
+  /** Owner: set (string) or remove (null) the room passcode (PERM-07). */
+  z.object({ type: z.literal("room.setPasscode"), passcode: PasscodeSchema.nullable() }),
+  z.object({ type: z.literal("room.lock"), locked: z.boolean() }),
+  z.object({ type: z.literal("kick"), userId: z.string().min(1).max(64) }),
   z.object({ type: z.literal("settings.update"), settings: SettingsSchema.partial() }),
   z.object({ type: z.literal("queue.add"), id: ChatIdSchema, videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
   z.object({ type: z.literal("queue.remove"), itemId: ChatIdSchema }),
@@ -183,6 +200,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
     settings: SettingsSchema,
     unplayable: UnplayableSchema.nullable(),
     videoInfo: VideoInfoSchema.nullable(),
+    room: RoomFlagsSchema,
     /** Names the room is waiting for (empty when not waiting). */
     waiting: z.array(z.string()),
     isOwner: z.boolean(),
@@ -198,6 +216,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("queue"), queue: z.array(QueueItemSchema) }),
   z.object({ type: z.literal("settings"), settings: SettingsSchema }),
   z.object({ type: z.literal("unplayable"), unplayable: UnplayableSchema.nullable() }),
+  z.object({ type: z.literal("roomFlags"), room: RoomFlagsSchema }),
   z.object({ type: z.literal("waiting"), names: z.array(z.string()) }),
   z.object({ type: z.literal("videoInfo"), info: VideoInfoSchema.nullable() }),
   /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */
@@ -221,6 +240,7 @@ export type ServerMsg = z.infer<typeof ServerMsg>;
 export const PreviewSchema = z.object({
   roomName: z.string(),
   passcodeRequired: z.boolean(),
+  locked: z.boolean(),
   /** Names only, and only when no passcode is required (nothing leaks pre-auth). */
   members: z.array(z.string()),
 });
@@ -228,6 +248,7 @@ export type Preview = z.infer<typeof PreviewSchema>;
 
 export const CreateRoomBody = z.object({
   name: z.string().trim().max(60).optional(),
+  passcode: PasscodeSchema.optional(),
 });
 export const CreateRoomResponse = z.object({
   roomId: z.string(),
