@@ -6,24 +6,25 @@
 /* Control-room palette: cool ink blacks, warm off-white text, and ONE signal colour (the amber of a
    camera tally lamp) used for the primary action, selection and status. */
 @theme {
-  --color-bg: #0c0e11;
-  --color-surface: #13171c;
-  --color-raised: #1b2027;
-  --color-hover: #262d36;
-  --color-line: #272e37;
-  --color-fg: #e9e6df;
-  --color-muted: #8d96a3;
+  --color-bg: light-dark(#eef0f3, #0c0e11);
+  --color-surface: light-dark(#ffffff, #13171c);
+  --color-raised: light-dark(#e4e8ed, #1b2027);
+  --color-hover: light-dark(#d6dce4, #262d36);
+  --color-line: light-dark(#d0d6de, #272e37);
+  --color-fg: light-dark(#14181d, #e9e6df);
+  --color-muted: light-dark(#566170, #8d96a3);
   --color-signal: #ffb000;
-  --color-link: #ffc247;
-  --color-live: #3ddc84;
+  --color-on-signal: #14181d;
+  --color-link: light-dark(#8a5300, #ffc247);
+  --color-live: light-dark(#14803c, #3ddc84);
   --color-warn: #ffb000;
-  --color-danger: #ff6159;
+  --color-danger: light-dark(#c4281f, #ff6159);
   --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark; /* follows the system; the meta tag in index.html pre-empts a flash */
 }
 html,
 body,
@@ -56,7 +57,7 @@ h2 {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a4350 transparent;
+  scrollbar-color: light-dark(#b3bbc6, #3a4350) transparent;
 }
 
 /* The tally lamp: steady when something is wrong, slow breathing while syncing. */

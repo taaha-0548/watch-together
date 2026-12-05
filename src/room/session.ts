@@ -224,6 +224,14 @@ export class RoomSession {
   send(msg: ClientMsg) {
     this.connector.send(msg);
   }
+  /** MEM-03: change your display name (server validates and announces). */
+  rename(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === this.name) return;
+    this.name = trimmed;
+    this.connector.send({ type: "rename", name: trimmed });
+  }
+
   // ---- chat -----------------------------------------------------------------
   private lastTypingSent = 0;
 

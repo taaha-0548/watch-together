@@ -10,7 +10,7 @@ export const initialsOf = (name: string): string => {
   const second = parts.length > 1 ? [...parts[parts.length - 1]!][0]! : "";
   return (first + second).toUpperCase();
 };
-export const nameColor = (key: string) => `hsl(${hueFor(key)} 55% 72%)`;
+export const nameColor = (key: string) => `light-dark(hsl(${hueFor(key)} 60% 30%), hsl(${hueFor(key)} 55% 72%))`;
 
 /** A small square "channel tag" with the initials in mono, tinted per person. */
 export function Avatar({ name, size = 28, ring }: { name: string; size?: number; ring?: boolean }) {
@@ -20,7 +20,7 @@ export function Avatar({ name, size = 28, ring }: { name: string; size?: number;
       title={name}
       aria-label={name}
       className={`inline-grid shrink-0 select-none place-items-center rounded-md font-mono font-medium ${ring ? "ring-2 ring-bg" : ""}`}
-      style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 30% 24%)`, color: `hsl(${hue} 60% 82%)` }}
+      style={{ width: size, height: size, fontSize: size * 0.38, background: `light-dark(hsl(${hue} 45% 86%), hsl(${hue} 30% 24%))`, color: `light-dark(hsl(${hue} 55% 24%), hsl(${hue} 60% 82%))` }}
     >
       {initialsOf(name)}
     </span>

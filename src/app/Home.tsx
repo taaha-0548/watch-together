@@ -55,7 +55,7 @@ export function Home() {
                 maxLength={60}
                 onChange={(e) => setName(e.target.value)}
               />
-              <button className="rounded-md bg-signal px-5 py-2.5 font-semibold text-bg transition hover:brightness-110 disabled:opacity-50" disabled={busy}>
+              <button className="rounded-md bg-signal px-5 py-2.5 font-semibold text-on-signal transition hover:brightness-110 disabled:opacity-50" disabled={busy}>
                 {busy ? "Creating…" : "Create room"}
               </button>
             </div>

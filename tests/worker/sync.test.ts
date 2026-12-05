@@ -227,6 +227,25 @@ describe("playback over the real Durable Object", () => {
     expect((await watcher.nextOf("system")).text).toBe("Ali left");
   });
 
+  it("[MEM-03] rename updates the member list for everyone, is announced, and old messages keep the old name", async () => {
+    const { body } = await createRoom();
+    const a = await join(body.roomId, "Ali");
+    const b = await join(body.roomId, "Bo");
+    a.ws!.send(JSON.stringify({ type: "chat.send", id: "msg-rename-001", text: "hi" }));
+    await b.nextOf("chat.msg");
+    b.drain();
+    a.ws!.send(JSON.stringify({ type: "rename", name: "  Alice  " }));
+    expect((await b.nextOf("members")).members.map((m) => m.name).sort()).toEqual(["Alice", "Bo"]);
+    expect((await b.nextOf("system")).text).toBe("Ali is now Alice");
+    const late = await join(body.roomId, "Late");
+    expect(late.welcome.chat[0]!.name).toBe("Ali"); // sent as Ali, stays Ali
+    expect(late.welcome.members.map((m) => m.name)).toContain("Alice");
+    a.ws!.send(JSON.stringify({ type: "rename", name: "   " }));
+    expect(await a.nextOf("error")).toMatchObject({ code: "bad-message" });
+    a.ws!.send(JSON.stringify({ type: "rename", name: "x".repeat(33) }));
+    expect(await a.nextOf("error")).toMatchObject({ code: "bad-message" });
+  });
+
   it("[MEM-01] a member keeps the same userId after a refresh, so their earlier chat messages are still theirs", async () => {
     const { body } = await createRoom();
     const first = await join(body.roomId, "Ali", "client-mine-1");

@@ -68,7 +68,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   if (roomGone || conn.s === "gone") {
     return (
       <Screen title="This room no longer exists" body="Rooms are deleted after 30 days without anyone in them.">
-        <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-bg" href="/">
+        <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" href="/">
           Create a new room
         </a>
       </Screen>
@@ -77,7 +77,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   if (conn.s === "mismatch") {
     return (
       <Screen title="Update available" body="The app was updated while this tab was open. Reload to keep watching.">
-        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-bg" onClick={() => location.reload()}>
+        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" onClick={() => location.reload()}>
           Reload
         </button>
       </Screen>
@@ -86,7 +86,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   if (conn.s === "replaced") {
     return (
       <Screen title="Opened in another tab" body="This room is open in another tab of this browser. Only one tab can be in the room at a time.">
-        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-bg" onClick={() => session.current?.useHere()}>
+        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" onClick={() => session.current?.useHere()}>
           Use here
         </button>
       </Screen>
@@ -119,7 +119,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-bg disabled:opacity-40" disabled={!name.trim()}>
+          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-on-signal disabled:opacity-40" disabled={!name.trim()}>
             Join room
           </button>
         </form>
@@ -257,13 +257,13 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         {/* search-style bar, the way video sites take a link or query */}
         <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto">
           <input
-            className="min-w-0 flex-1 rounded-l-full border border-line bg-bg px-4 py-2 text-sm outline-none focus:border-link"
+            className="min-w-0 flex-1 min-h-10 rounded-l-md border border-line bg-bg px-4 py-2 text-sm outline-none focus:border-link"
             placeholder="Paste a YouTube link to play it for everyone"
             aria-label="YouTube link"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          <button className="rounded-r-full border border-l-0 border-line bg-raised px-5 text-sm font-medium hover:bg-hover">Play</button>
+          <button className="min-h-10 rounded-r-md border border-l-0 border-line bg-raised px-5 text-sm font-medium hover:bg-hover">Play</button>
         </form>
         <div className="ml-auto flex items-center gap-3 md:ml-0">
           <AvatarStack names={names} />
@@ -286,7 +286,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
       <div className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className="min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1">
-          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black ${wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
+          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
             {needsTap && (
               <button
@@ -294,7 +294,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 onClick={() => session.resync()}
               >
                 <span>
-                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-md bg-signal text-bg">
+                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-md bg-signal text-on-signal">
                     <Icon name="play" size={30} />
                   </span>
                   <span className="mt-3 block font-medium">Resume playback</span>
@@ -334,9 +334,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 {names.length} watching
               </p>
             </div>
-            <div className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <div className="relative -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
               <button
-                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-signal px-5 py-2 text-sm font-semibold text-bg transition hover:brightness-110 disabled:opacity-40"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-signal px-5 py-2 text-sm font-semibold text-on-signal transition hover:brightness-110 disabled:opacity-40"
                 disabled={!pb?.videoId}
                 onClick={() => session.command({ name: pb?.status === "playing" ? "pause" : "play" })}
               >

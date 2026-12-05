@@ -254,6 +254,15 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === "rename") {
+      // @state MEM-03 — validated by NameSchema (1–32 chars, trimmed); old chat rows keep the name they were sent with.
+      if (msg.name === att.name) return;
+      ws.serializeAttachment({ ...att, name: msg.name } satisfies Attachment);
+      this.broadcast({ type: "members", members: this.members() });
+      this.broadcast({ type: "system", text: `${att.name} is now ${msg.name}`, t: Date.now() });
+      return;
+    }
+
     if (msg.type === "player") {
       const pb = this.getPlayback();
       // Duration is only trusted for the video that is currently loaded (PB-03 clamp).

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -105,6 +105,7 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.delete"), messageId: ChatIdSchema }),
   z.object({ type: z.literal("chat.history"), beforeSeq: z.number().int() }),
   z.object({ type: z.literal("typing") }),
+  z.object({ type: z.literal("rename"), name: NameSchema }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
 

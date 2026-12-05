@@ -22,6 +22,10 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const setStore = useRoom((s) => s.set);
   const playback = useRoom((s) => s.playback);
   const [tab, setTab] = useState<"chat" | "people">("chat");
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [unread, setUnread] = useState(0);
+  const seenCount = useRef(chat.items.length);
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [picker, setPicker] = useState<"composer" | string | null>(null);
@@ -58,6 +62,19 @@ export function ChatPanel({ session }: { session: RoomSession }) {
     else setUnseen((n) => n + added);
   }, [feed.length, atBottom]);
 
+  // messages from others that arrive while the People tab is open
+  useEffect(() => {
+    const added = chat.items.slice(seenCount.current).filter((i) => i.msg.userId !== userId).length;
+    seenCount.current = chat.items.length;
+    if (tab === "people" && added > 0) setUnread((n) => n + added);
+  }, [chat.items, tab, userId]);
+
+  function saveName(e: React.FormEvent) {
+    e.preventDefault();
+    session.rename(nameDraft);
+    setRenaming(false);
+  }
+
   const typers = activeTypers(chat, now, userId);
   const reply = replyId ? chat.items.find((i) => i.msg.id === replyId)?.msg : undefined;
 
@@ -77,15 +94,28 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   }
 
   const tabCls = (on: boolean) =>
-    `min-h-8 rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-signal text-bg" : "bg-raised text-fg hover:bg-hover"}`;
+    `min-h-10 rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
     <aside className="flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none" aria-label="Chat">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
         <h2 className="font-semibold">Chat</h2>
         <div className="flex gap-1" role="tablist">
-          <button role="tab" aria-selected={tab === "chat"} className={tabCls(tab === "chat")} onClick={() => setTab("chat")}>
+          <button
+            role="tab"
+            aria-selected={tab === "chat"}
+            className={tabCls(tab === "chat")}
+            onClick={() => {
+              setTab("chat");
+              setUnread(0);
+            }}
+          >
             Chat
+            {unread > 0 && (
+              <span className="ml-1.5 rounded-sm bg-signal px-1 font-mono text-[11px] text-on-signal" aria-label={`${unread} unread`}>
+                {unread}
+              </span>
+            )}
           </button>
           <button role="tab" aria-selected={tab === "people"} className={tabCls(tab === "people")} onClick={() => setTab("people")}>
             People · {members.length}
@@ -96,10 +126,44 @@ export function ChatPanel({ session }: { session: RoomSession }) {
       {tab === "people" ? (
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
           {members.map((m) => (
-            <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:brightness-110/5">
+            <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-raised">
               <Avatar name={m.name} size={32} />
-              <span className="min-w-0 flex-1 truncate">{m.name}</span>
-              {m.userId === userId && <span className="text-xs text-muted">You</span>}
+              {m.userId === userId && renaming ? (
+                <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={saveName}>
+                  <input
+                    autoFocus
+                    aria-label="Your display name"
+                    className="min-w-0 flex-1 rounded-md border border-line bg-raised px-2 py-1.5 text-base outline-none focus:border-signal"
+                    value={nameDraft}
+                    maxLength={32}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                  />
+                  <button className="min-h-9 rounded-md bg-signal px-3 text-sm font-semibold text-on-signal disabled:opacity-40" disabled={!nameDraft.trim()}>
+                    Save
+                  </button>
+                  <button type="button" className="min-h-9 rounded-md px-2 text-sm text-muted hover:bg-hover" onClick={() => setRenaming(false)}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  {m.userId === userId && (
+                    <>
+                      <span className="text-xs text-muted">You</span>
+                      <button
+                        className="min-h-9 rounded-md px-2 text-sm text-muted hover:bg-hover hover:text-fg"
+                        onClick={() => {
+                          setNameDraft(m.name);
+                          setRenaming(true);
+                        }}
+                      >
+                        Rename
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -160,7 +224,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
             </div>
             {!atBottom && (
               <button
-                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-signal px-3 py-1 text-xs font-medium text-bg shadow-lg"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-signal px-3 py-1 text-xs font-medium text-on-signal shadow-lg"
                 onClick={() => {
                   const el = listRef.current;
                   if (el) el.scrollTop = el.scrollHeight;
@@ -213,7 +277,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 <Icon name="smile" size={20} />
               </button>
             </div>
-            <button className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-signal text-bg disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
+            <button className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-signal text-on-signal disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
               <Icon name="send" size={18} />
             </button>
           </form>
@@ -389,7 +453,7 @@ function LinkCards({ text, session }: { text: string; session: RoomSession }) {
           </span>
           <span className="min-w-0 flex-1 truncate">YouTube video</span>
           <button
-            className="rounded-md bg-signal px-3 py-1 font-medium text-bg"
+            className="rounded-md bg-signal px-3 py-1 font-medium text-on-signal"
             onClick={() => session.command({ name: "load", videoId: p.videoId, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}) })}
           >
             Play now
