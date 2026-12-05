@@ -249,6 +249,10 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [fsOn, setFsOn] = useState(false);
   const kbHeight = useKeyboardHeight();
   const strip = kbHeight !== null && !fsOn;
+  // the page stops scrolling while typing: bring it back to the top so the small player and the chat are what you see
+  useEffect(() => {
+    if (strip) document.querySelector("main")?.scrollTo(0, 0);
+  }, [strip]);
   const [theater, setTheater] = useState(false);
   const roomEl = useRef<HTMLDivElement>(null);
   const wide = fsOn || theater;
@@ -357,7 +361,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
   return (
     <div ref={roomEl} className="flex h-full flex-col bg-bg" style={strip ? { height: kbHeight } : undefined}>
-      <header className={`${fsOn ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4 land:py-1`}>
+      <header className={`${fsOn || strip ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4 land:py-1`}>
         <Brand />
         {/* search-style bar, the way video sites take a link or query */}
         <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto land:max-w-[20rem]">
@@ -394,9 +398,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <main className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
-        <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
-          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+      <main className={`${fsOn ? "relative block overflow-hidden p-0" : strip ? "flex flex-col gap-2 overflow-hidden p-2 [&>aside]:!min-h-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+        <section className={fsOn ? "absolute inset-0" : `min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
+          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!aspect-auto max-lg:!h-24 max-lg:!w-[10.67rem] max-lg:!max-h-none" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
