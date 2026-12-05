@@ -14,7 +14,7 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
     <>
       <button className={pillClass} onClick={() => ref.current?.showModal()}>
         <Icon name="settings" size={18} />
-        Settings
+        <span className="sr-only sm:not-sr-only">Settings</span>
       </button>
       <dialog ref={ref} aria-labelledby="settings-title" className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-fg backdrop:bg-black/60">
         <div className="flex items-center justify-between">

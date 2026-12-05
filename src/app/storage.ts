@@ -1,4 +1,7 @@
-/** localStorage wrapped in try/catch (private mode / blocked storage must not crash). */
+/**
+ * localStorage wrapped in try/catch (private mode / blocked storage must not crash).
+ * @state UI-08 — storage unavailable: reads give null, writes are dropped, the client id lives in memory; the app keeps working, session-only.
+ */
 export function readLocal(key: string): string | null {
   try {
     return localStorage.getItem(key);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useKeyboardHeight } from "./keyboard";
 import { PreviewSchema } from "../../shared/protocol";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { readLocal, writeLocal } from "../app/storage";
@@ -242,6 +243,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [urlError, setUrlError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [fsOn, setFsOn] = useState(false);
+  const kbHeight = useKeyboardHeight();
+  const strip = kbHeight !== null && !fsOn;
   const [theater, setTheater] = useState(false);
   const roomEl = useRef<HTMLDivElement>(null);
   const wide = fsOn || theater;
@@ -357,7 +360,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const names = state.members.map((m) => m.name);
 
   return (
-    <div ref={roomEl} className="flex h-full flex-col bg-bg">
+    <div ref={roomEl} className="flex h-full flex-col bg-bg" style={strip ? { height: kbHeight } : undefined}>
       <header className={`${fsOn ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4`}>
         <Brand />
         {/* search-style bar, the way video sites take a link or query */}
@@ -380,7 +383,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           {state.isOwner && <SettingsDialog session={session} pillClass={pill} />}
           <button className={pill} onClick={share}>
             <Icon name={copied ? "check" : "link"} size={18} />
-            {copied ? "Link copied" : "Share"}
+            <span className="sr-only sm:not-sr-only">{copied ? "Link copied" : "Share"}</span>
           </button>
           <button
             className={pill}
@@ -397,7 +400,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
       <main className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
-          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+            {/* @state UI-01 — this one element holds the player for every layout (phone, landscape, desktop, theater, fullscreen); layouts change by CSS only, so the iframe is never destroyed or recreated */}
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
             {needsTap && (
               <button
@@ -567,6 +571,13 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </div>
           </div>
 
+          {(state.conn.s === "reconnecting" || state.conn.s === "offline" || state.conn.s === "connecting" || state.conn.s === "handshaking") && (
+            <p role="status" className="mt-3 rounded-lg border border-line bg-raised p-3 text-sm">
+              {state.conn.s === "offline"
+                ? "You’re offline. This page reconnects when your network is back."
+                : "Connection lost. Reconnecting… your messages are kept and sent once you’re back."}
+            </p>
+          )}
           {urlError && (
             <p role="alert" className="mt-3 text-sm text-danger">
               {urlError}
