@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyboardInset, liftAboveKeyboard } from "../../src/room/keyboard";
+import { keyboardBaseline, keyboardInset, liftAboveKeyboard } from "../../src/room/keyboard";
 
 describe("keyboard", () => {
   it("[UI-02] a visual viewport much shorter than the layout viewport means the keyboard is open; small differences (browser bars) do not", () => {
@@ -7,6 +7,20 @@ describe("keyboard", () => {
     expect(keyboardInset(800, 790)).toBe(0);
     expect(keyboardInset(800, 640)).toBe(160);
     expect(keyboardInset(800, 800)).toBe(0); // closing the keyboard restores everything
+  });
+
+  it("[UI-02] when the page itself shrinks for the keyboard, the height from before typing is the baseline; it follows the page otherwise", () => {
+    let b = keyboardBaseline({ width: 0, height: 0 }, 390, 800, false);
+    expect(b).toEqual({ width: 390, height: 800 });
+    b = keyboardBaseline(b, 390, 780, false); // a browser bar appeared: follows
+    expect(b.height).toBe(780);
+    b = keyboardBaseline(b, 390, 430, true); // keyboard opened and the page shrank: holds the old height
+    expect(b.height).toBe(780);
+    expect(keyboardInset(b.height, 430)).toBe(350);
+    b = keyboardBaseline(b, 390, 780, false); // keyboard closed
+    expect(keyboardInset(b.height, 780)).toBe(0);
+    b = keyboardBaseline(b, 800, 390, true); // rotated while typing: starts over
+    expect(b).toEqual({ width: 800, height: 390 });
   });
 
   it("[UI-02] the floating fullscreen chat is lifted by what the keyboard covers, and stays put when there is no keyboard", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** The on-screen keyboard is "open" when the visual viewport is much shorter than the layout viewport. */
 const KEYBOARD_MIN_PX = 150;
@@ -21,19 +21,43 @@ export function liftAboveKeyboard(layoutHeight: number, visualHeight: number): n
   return inset > 0 ? inset + 8 : null;
 }
 
+/**
+ * @state UI-02 — Android Chrome shrinks the whole page when the keyboard opens, so the layout and visual heights stay equal and
+ * the difference tells nothing. Remember the full height from before typing started and compare against that: the baseline follows
+ * the page while nobody is typing (browser bars, rotation) and holds still while a text field has focus.
+ */
+export function keyboardBaseline(prev: { width: number; height: number }, width: number, height: number, typing: boolean): { width: number; height: number } {
+  if (prev.width !== width || !typing) return { width, height };
+  return { width, height: Math.max(prev.height, height) };
+}
+
+const isTyping = () => {
+  const el = document.activeElement;
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit"].includes(el.type)) || (el instanceof HTMLElement && el.isContentEditable);
+};
+
 /** Height of the visual viewport while the keyboard is open, else null. */
 export function useKeyboardHeight(): number | null {
   const [height, setHeight] = useState<number | null>(null);
+  const base = useRef({ width: 0, height: 0 });
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const update = () => setHeight(keyboardInset(window.innerHeight, vv.height) > 0 ? Math.round(vv.height) : null);
+    const update = () => {
+      const layout = Math.max(window.innerHeight, vv.height);
+      base.current = keyboardBaseline(base.current, window.innerWidth, layout, isTyping());
+      setHeight(keyboardInset(base.current.height, vv.height) > 0 ? Math.round(vv.height) : null);
+    };
     update();
     vv.addEventListener("resize", update);
     vv.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    document.addEventListener("focusout", update);
     return () => {
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      document.removeEventListener("focusout", update);
     };
   }, []);
   return height;
