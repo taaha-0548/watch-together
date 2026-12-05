@@ -9,6 +9,7 @@ import { Icon } from "../ui/icons";
 import { Brand } from "../ui/Logo";
 import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from "./fullscreen";
 import { RoomSession } from "./session";
+import { PlayerHost } from "./PlayerHost";
 import { SettingsDialog } from "./SettingsDialog";
 import { isInteractiveTarget, shortcutFor } from "./shortcuts";
 import { ErrorCard } from "./ErrorCard";
@@ -282,18 +283,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const needsTap = armed && pb?.status === "playing" && !!pb.videoId;
   const dot = { green: "bg-live", amber: "bg-signal lamp-breathe", grey: "bg-muted", red: "bg-danger" }[chip.tone];
 
-  useEffect(() => {
-    // The player lives inside a child <div> that React never re-renders (the IFrame API replaces it).
-    const host = playerEl.current;
-    if (!host) return;
-    const target = document.createElement("div");
-    host.appendChild(target);
-    void session.attachPlayer(target);
-    return () => {
-      session.detachPlayer();
-      target.remove();
-    };
-  }, [session]);
 
   // UI-05: fullscreen state comes from the browser event (Esc / Back also arrive here).
   useEffect(() => watchFullscreen(setFsOn), []);
@@ -414,8 +403,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       <main className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
           <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
-            {/* @state UI-01 — this one element holds the player for every layout (phone, landscape, desktop, theater, fullscreen); layouts change by CSS only, so the iframe is never destroyed or recreated */}
-            <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
+            <PlayerHost session={session} hostRef={playerEl} />
             {needsTap && (
               <button
                 className="absolute inset-0 z-10 grid place-items-center bg-black/70 text-center"
