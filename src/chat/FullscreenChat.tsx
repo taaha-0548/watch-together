@@ -86,8 +86,7 @@ export function FullscreenChat({ session, composing, onClose, onOpenAll }: { ses
     e.preventDefault();
     if (!draft.trim()) return;
     session.sendChat(draft, null);
-    setDraft("");
-    onClose();
+    setDraft(""); // stays open: the message appears above the box, Esc closes it
   }
 
   return (
