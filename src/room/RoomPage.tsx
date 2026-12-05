@@ -236,6 +236,7 @@ function Screen({ title, body, children }: { title: string; body?: string; child
   );
 }
 
+const overlayBtn = "grid h-10 w-10 place-items-center rounded-md bg-black/65 text-white backdrop-blur-sm transition hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-signal";
 const pill = "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-3.5 py-2 text-sm font-medium whitespace-nowrap transition hover:bg-hover disabled:opacity-40 disabled:hover:bg-raised";
 
 function RoomView({ session, roomId }: { session: RoomSession; roomId: string }) {
@@ -254,6 +255,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [chatOpen, setChatOpen] = useState(false); // the full panel; fullscreen shows floating messages by default
   const [composing, setComposing] = useState(false);
   const fsRef = useRef(false);
+  const chatOpenRef = useRef(false);
   const [ctlShown, setCtlShown] = useState(true);
   const ctlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const poke = () => {
@@ -267,6 +269,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     return () => clearTimeout(ctlTimer.current);
   }, [fsOn]);
   const showCtl = !fsOn || ctlShown;
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
   useEffect(() => {
     fsRef.current = fsOn;
     if (!fsOn) setComposing(false);
@@ -322,7 +327,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       if (action === "fullscreen") void goFullscreen();
       else if (action === "theater") setTheater((v) => !v);
       else if (action === "chat") {
-        if (fsRef.current) setComposing((v) => !v);
+        if (fsRef.current && chatOpenRef.current) setChatOpen(false);
+        else if (fsRef.current) setComposing((v) => !v);
         else setChatOpen((v) => !v);
       }
       else if (action === "resync") session.resync();
@@ -411,8 +417,19 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
       <main className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
-          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
+            {!fsOn && (
+              // on the picture itself; shown while the pointer is over the player or a button has focus, always on touch screens
+              <div className="absolute right-3 top-14 z-10 flex flex-col gap-1.5 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover/player:opacity-100 pointer-coarse:opacity-100">
+                <button className={overlayBtn} onClick={() => setTheater((v) => !v)} aria-pressed={theater} aria-label="Theater mode" title="Theater mode (T)">
+                  <Icon name="theater" size={20} />
+                </button>
+                <button className={overlayBtn} onClick={() => void goFullscreen()} aria-label="Fullscreen with chat" title="Fullscreen with chat (F)">
+                  <Icon name="fullscreen" size={20} />
+                </button>
+              </div>
+            )}
             {needsTap && (
               <button
                 className="absolute inset-0 z-10 grid place-items-center bg-black/70 text-center"
@@ -538,18 +555,15 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is (R)">
                 <Icon name="resync" size={18} /> Resync me
               </button>
-              <button className={`${pill} ${fsOn ? "!hidden" : ""}`} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
-                <Icon name="theater" size={18} /> <span className="hidden xl:inline">Theater</span>
-              </button>
               {fsOn && (
                 <button className={pill} onClick={() => setComposing((v) => !v)} aria-pressed={composing} title="Write a message (C or /)">
                   <Icon name="send" size={18} /> Chat
                 </button>
               )}
-              <button className={pill} onClick={() => void goFullscreen()} title="Fullscreen with chat (F)">
-                <Icon name={fsOn ? "fullscreenExit" : "fullscreen"} size={18} /> <span className="hidden xl:inline">{fsOn ? "Exit" : "Fullscreen"}</span>
-                <span className="sr-only xl:hidden">{fsOn ? "Exit fullscreen" : "Fullscreen"}</span>
-              </button>
+              {fsOn && <button className={pill} onClick={() => void goFullscreen()} title="Exit fullscreen (F)">
+                <Icon name="fullscreenExit" size={18} /> <span className="hidden xl:inline">Exit</span>
+                <span className="sr-only xl:hidden">Exit fullscreen</span>
+              </button>}
             </div>
           </div>
 
@@ -575,7 +589,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           )}
         </section>
 
-        {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} />}
+        {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} onClose={() => setChatOpen(false)} />}
         {fsOn && !chatOpen && <FullscreenChat session={session} composing={composing} onClose={() => setComposing(false)} onOpenAll={() => { setComposing(false); setChatOpen(true); }} />}
       </main>
     </div>

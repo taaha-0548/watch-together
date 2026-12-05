@@ -17,7 +17,7 @@ const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-export function ChatPanel({ session, overlay = false }: { session: RoomSession; overlay?: boolean }) {
+export function ChatPanel({ session, overlay = false, onClose }: { session: RoomSession; overlay?: boolean; onClose?: () => void }) {
   const chat = useRoom((s) => s.chat);
   const lines = useRoom((s) => s.lines);
   const members = useRoom((s) => s.members);
@@ -116,6 +116,11 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
       aria-label="Chat"
     >
       <div className={`flex items-center justify-between border-b border-line ${overlay ? "justify-end px-2 py-1.5" : "px-3 py-2"}`}>
+        {overlay && onClose && (
+          <button type="button" onClick={onClose} aria-label="Close chat" title="Close chat (C)" className="mr-auto grid min-h-8 min-w-8 place-items-center rounded-md bg-raised hover:bg-hover">
+            <Icon name="close" size={16} />
+          </button>
+        )}
         <h2 className={overlay ? "sr-only" : "font-semibold"}>Chat</h2>
         <div
           className="flex gap-1"
