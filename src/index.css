@@ -56,7 +56,8 @@ h2 {
 }
 
 /* A phone held sideways: too short for the stacked layout, so use the two-column one (video | chat). */
-@custom-variant land (@media (orientation: landscape) and (max-height: 520px));
+/* a phone turned sideways. The width floor matters: an upright phone with the keyboard open is also wider than it is tall and short, and must keep the upright layout */
+@custom-variant land (@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px));
 
 /* Visible keyboard focus everywhere, none for mouse. */
 /* Chat text boxes show focus on their wrapper (a soft neutral ring) instead of the yellow outline; the caret marks the field. */
