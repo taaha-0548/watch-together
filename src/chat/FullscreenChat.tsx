@@ -207,7 +207,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
             placeholder="Message the room"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && onClose()}
-            className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-white/50"
+            className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm pointer-coarse:text-base outline-none placeholder:text-white/50"
           />
           <button type="button" aria-label="Emoji" aria-pressed={picker} onClick={() => setPicker((v) => !v)} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
             <Icon name="smile" size={18} />

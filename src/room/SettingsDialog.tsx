@@ -9,14 +9,14 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
   const settings = useRoom((s) => s.settings);
   const room = useRoom((s) => s.room);
   const [pass, setPass] = useState("");
-  const sel = "min-h-10 w-full rounded-md border border-line bg-bg px-3 text-sm";
+  const sel = "min-h-10 w-full rounded-md border border-line bg-bg px-3 text-sm pointer-coarse:text-base"; // 16 px on touch: iOS zooms the page on smaller text
   return (
     <>
       <button className={pillClass} onClick={() => ref.current?.showModal()}>
         <Icon name="settings" size={18} />
         <span className="sr-only sm:not-sr-only">Settings</span>
       </button>
-      <dialog ref={ref} aria-labelledby="settings-title" className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-fg backdrop:bg-black/60">
+      <dialog ref={ref} aria-labelledby="settings-title" className="m-auto max-h-[calc(100dvh-2rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-5 text-fg backdrop:bg-black/60">
         <div className="flex items-center justify-between">
           <h2 id="settings-title" className="text-lg font-semibold">
             Room settings

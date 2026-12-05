@@ -34,6 +34,9 @@ body,
 }
 body {
   margin: 0;
+  box-sizing: border-box;
+  /* viewport-fit=cover lets the page reach under the notch and the home bar: keep content clear of them */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);

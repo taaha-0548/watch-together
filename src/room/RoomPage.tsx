@@ -356,12 +356,12 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
   return (
     <div ref={roomEl} className="flex h-full flex-col bg-bg" style={strip ? { height: kbHeight } : undefined}>
-      <header className={`${fsOn ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4`}>
+      <header className={`${fsOn ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4 land:py-1`}>
         <Brand />
         {/* search-style bar, the way video sites take a link or query */}
-        <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto">
+        <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto land:max-w-[20rem]">
           <input
-            className="min-w-0 flex-1 min-h-10 rounded-l-md border border-line bg-bg px-4 py-2 text-sm outline-none focus:border-link"
+            className="min-w-0 flex-1 min-h-10 rounded-l-md border border-line bg-bg px-4 py-2 text-sm pointer-coarse:text-base outline-none focus:border-link"
             placeholder="Paste a YouTube link to play it for everyone"
             aria-label="YouTube link"
             autoComplete="off"
@@ -378,7 +378,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           {state.isOwner && <SettingsDialog session={session} pillClass={pill} />}
           <button className={pill} onClick={share}>
             <Icon name={copied ? "check" : "link"} size={18} />
-            <span className="sr-only sm:not-sr-only">{copied ? "Link copied" : "Share"}</span>
+            <span className="sr-only sm:not-sr-only land:sr-only">{copied ? "Link copied" : "Share"}</span>
           </button>
           <button
             className={pill}
@@ -399,7 +399,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             <PlayerHost session={session} hostRef={playerEl} />
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
-              <div className="absolute right-4 top-[4.5rem] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
+              <div className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
                 <button className={overlayBtn} onClick={() => setComposing((v) => !v)} aria-pressed={composing} aria-label="Chat" title="Chat (C or /)">
                   <Icon name="chat" size={22} />
                 </button>
