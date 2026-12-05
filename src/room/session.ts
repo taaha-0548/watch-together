@@ -1,6 +1,7 @@
-import { PROTOCOL_VERSION, type ClientMsg, type CmdBody, type Playback, type ServerMsg } from "../../shared/protocol";
+import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg } from "../../shared/protocol";
 import { expectedPosition } from "../../shared/sync-math";
-import { getClientId } from "../app/storage";
+import { getClientId, readLocal } from "../app/storage";
+import * as chat from "../chat/chat-state";
 import { createYouTubePlayer, loadYouTubeApi } from "../player/youtube";
 import { ClockSync, RECALIBRATE_MS } from "../sync/clock";
 import { SyncEngine } from "../sync/engine";
@@ -26,7 +27,10 @@ export class RoomSession {
   constructor(private roomId: string) {
     this.connector = new Connector({
       openSocket: () => openRoomSocket(this.roomId),
-      hello: () => ({ type: "hello", v: PROTOCOL_VERSION, name: this.name, clientId: getClientId() }),
+      hello: () => {
+        const ownerToken = readLocal(`wt.owner.${this.roomId}`);
+        return { type: "hello", v: PROTOCOL_VERSION, name: this.name, clientId: getClientId(), ...(ownerToken ? { ownerToken } : {}) };
+      },
       isOnline: () => navigator.onLine,
       now: () => performance.now(),
       random: () => Math.random(),
@@ -46,6 +50,7 @@ export class RoomSession {
   // ---- lifecycle ------------------------------------------------------------
   join(name: string) {
     this.name = name;
+    useRoom.getState().set({ isOwner: !!readLocal(`wt.owner.${this.roomId}`) });
     this.connector.start();
   }
 
@@ -152,7 +157,10 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, userId: m.userId });
+        store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
+        // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
+        for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
         this.startClockRound();
         if (!this.recalTimer) {
           this.recalTimer = setInterval(() => this.connector.state.s === "connected" && this.startClockRound(), RECALIBRATE_MS);
@@ -181,10 +189,25 @@ export class RoomSession {
         store.set({ members: m.members });
         break;
       case "system":
-        store.addLine({ kind: "system", text: m.text });
+        store.addLine({ text: m.text });
         break;
-      case "echo":
-        store.addLine({ kind: "chat", who: m.from.name, text: m.text });
+      case "chat.msg":
+        store.updateChat((c) => chat.clearTyping(chat.onMsg(c, m.message), m.message.userId));
+        break;
+      case "chat.reactions":
+        store.updateChat((c) => chat.onReactions(c, m.messageId, m.reactions));
+        break;
+      case "chat.deleted":
+        store.updateChat((c) => chat.onDeleted(c, m.messageId));
+        break;
+      case "chat.older":
+        store.updateChat((c) => chat.onOlder(c, m.messages, m.hasMore));
+        break;
+      case "chat.rejected":
+        store.updateChat((c) => chat.onRejected(c, m.id, m.message, m.retryable));
+        break;
+      case "typing":
+        store.updateChat((c) => chat.onTyping(c, m.userId, m.name, Date.now()));
         break;
       case "error":
         store.set({ toast: m.message });
@@ -200,6 +223,59 @@ export class RoomSession {
   }
   send(msg: ClientMsg) {
     this.connector.send(msg);
+  }
+  // ---- chat -----------------------------------------------------------------
+  private lastTypingSent = 0;
+
+  /** CHAT-03: optimistic bubble first, then the wire. While disconnected it simply stays pending (CHAT-04). */
+  sendChat(text: string, replyTo: string | null) {
+    const st = useRoom.getState();
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const reply = replyTo ? st.chat.items.find((i) => i.msg.id === replyTo)?.msg : undefined;
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      seq: Number.MAX_SAFE_INTEGER,
+      userId: st.userId ?? "",
+      name: this.name,
+      text: trimmed,
+      t: Date.now(),
+      replyTo: reply ? { id: reply.id, name: reply.name, snippet: [...reply.text].slice(0, 80).join("") } : null,
+      deleted: false,
+      reactions: {},
+    };
+    st.updateChat((c) => chat.addPending(c, msg));
+    st.set({ replyTo: null });
+    this.resendChat(msg.id);
+  }
+  private resendChat(id: string) {
+    const item = useRoom.getState().chat.items.find((i) => i.msg.id === id);
+    if (!item) return;
+    this.connector.send({ type: "chat.send", id, text: item.msg.text, ...(item.msg.replyTo ? { replyTo: item.msg.replyTo.id } : {}) });
+  }
+  retryChat(id: string) {
+    useRoom.getState().updateChat((c) => chat.retry(c, id));
+    this.resendChat(id);
+  }
+  discardChat(id: string) {
+    useRoom.getState().updateChat((c) => chat.discard(c, id));
+  }
+  react(messageId: string, emoji: string, on: boolean) {
+    this.connector.send({ type: "chat.react", messageId, emoji, on });
+  }
+  deleteChat(messageId: string) {
+    this.connector.send({ type: "chat.delete", messageId });
+  }
+  loadOlder() {
+    const before = chat.oldestSeq(useRoom.getState().chat);
+    if (before !== null) this.connector.send({ type: "chat.history", beforeSeq: before });
+  }
+  /** Throttled client-side too (the server also enforces 1 / 3 s: CHAT-11). */
+  typing() {
+    const now = Date.now();
+    if (now - this.lastTypingSent < 3000) return;
+    this.lastTypingSent = now;
+    this.connector.send({ type: "typing" });
   }
   /** Where the room playhead should be right now (for ±10 s buttons). */
   expectedNow(): number {

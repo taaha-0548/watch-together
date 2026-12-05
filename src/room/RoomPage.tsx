@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PreviewSchema } from "../../shared/protocol";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { readLocal, writeLocal } from "../app/storage";
+import { ChatPanel } from "../chat/ChatPanel";
 import { RoomSession } from "./session";
 import { chipFor, playerNotice, useRoom } from "./store";
 
@@ -123,8 +124,6 @@ function RoomView({ session }: { session: RoomSession }) {
   const playerEl = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const logEnd = useRef<HTMLLIElement>(null);
   const chip = chipFor(state);
   const notice = playerNotice(state.playerStatus, state.playback);
   const pb = state.playback;
@@ -142,8 +141,6 @@ function RoomView({ session }: { session: RoomSession }) {
       target.remove();
     };
   }, [session]);
-
-  useEffect(() => logEnd.current?.scrollIntoView({ block: "end" }), [state.lines.length]);
 
   function loadUrl(e: React.FormEvent) {
     e.preventDefault();
@@ -230,41 +227,7 @@ function RoomView({ session }: { session: RoomSession }) {
         {urlError && <p role="alert" className="mt-1 text-sm text-red-400">{urlError}</p>}
       </section>
 
-      <aside className="flex min-h-0 flex-col">
-        <p className="text-sm opacity-70">In room: {state.members.map((m) => m.name).join(", ")}</p>
-        <ul role="log" aria-live="polite" className="my-2 flex-1 space-y-1 overflow-y-auto text-sm">
-          {state.lines.map((l) => (
-            <li key={l.id} className={l.kind === "system" ? "opacity-60" : undefined}>
-              {l.kind === "chat" ? <b>{l.who}: </b> : null}
-              {l.text}
-            </li>
-          ))}
-          <li ref={logEnd} />
-        </ul>
-        {state.toast && (
-          <p role="alert" className="mb-2 rounded bg-red-900/60 p-2 text-sm" onClick={() => state.set({ toast: null })}>
-            {state.toast}
-          </p>
-        )}
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const text = draft.trim();
-            if (text) session.send({ type: "echo", text });
-            setDraft("");
-          }}
-        >
-          <input
-            className="min-w-0 flex-1 rounded bg-white/10 px-3 py-2 text-base"
-            value={draft}
-            maxLength={1000}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-label="Message"
-          />
-          <button className="rounded bg-indigo-600 px-4 py-2">Send</button>
-        </form>
-      </aside>
+      <ChatPanel session={session} />
     </main>
   );
 }

@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import type { Member, Playback } from "../../shared/protocol";
+import { initialChat, type ChatState } from "../chat/chat-state";
 import type { ConnState } from "./connection";
 
 export interface LogLine {
   id: number;
-  kind: "system" | "chat";
-  who?: string;
+  /** ms epoch, used to interleave system lines with chat. */
+  t: number;
   text: string;
 }
 
@@ -16,13 +17,20 @@ interface RoomStore {
   roomName: string;
   members: Member[];
   playback: Playback | null;
+  /** System lines (joins, play/pause...). Chat itself lives in `chat`. */
   lines: LogLine[];
+  chat: ChatState;
+  userId: string | null;
+  /** Holder of the owner token (the server re-checks every owner action). */
+  isOwner: boolean;
+  replyTo: string | null;
   playerStatus: PlayerStatus;
   calibrated: boolean;
   engineSyncing: boolean;
   toast: string | null;
-  set(p: Partial<Omit<RoomStore, "set" | "addLine">>): void;
-  addLine(l: Omit<LogLine, "id">): void;
+  set(p: Partial<Omit<RoomStore, "set" | "addLine" | "updateChat">>): void;
+  addLine(l: Omit<LogLine, "id" | "t">): void;
+  updateChat(fn: (c: ChatState) => ChatState): void;
 }
 
 let nextId = 0;
@@ -32,12 +40,17 @@ export const useRoom = create<RoomStore>((set) => ({
   members: [],
   playback: null,
   lines: [],
+  chat: initialChat(),
+  userId: null,
+  isOwner: false,
+  replyTo: null,
   playerStatus: "loading-api",
   calibrated: false,
   engineSyncing: true,
   toast: null,
   set: (p) => set(p),
-  addLine: (l) => set((s) => ({ lines: [...s.lines, { ...l, id: nextId++ }].slice(-200) })),
+  addLine: (l) => set((s) => ({ lines: [...s.lines, { ...l, id: nextId++, t: Date.now() }].slice(-200) })),
+  updateChat: (fn) => set((s) => ({ chat: fn(s.chat) })),
 }));
 
 export type Chip = { tone: "green" | "amber" | "grey" | "red"; label: string };

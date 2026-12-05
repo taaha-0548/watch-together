@@ -10,6 +10,8 @@ const playback = {
 } as const;
 const welcomeMsg: ServerMsg = {
   type: "welcome", v: PROTOCOL_VERSION, userId: "u1", roomName: "R", members: [], playback, serverNow: 0,
+  chat: [],
+  hasMoreChat: false,
 };
 
 function setup(online = true) {

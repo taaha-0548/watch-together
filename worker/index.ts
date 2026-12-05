@@ -1,17 +1,14 @@
 import { Hono } from "hono";
 import { CreateRoomBody, isValidRoomId } from "../shared/protocol";
 
+import { sha256Hex } from "./hash";
+
 export { RoomDO } from "./room-do";
 
 const b64url = (bytes: Uint8Array): string => {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-
-const sha256Hex = async (s: string): Promise<string> => {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 };
 
 const app = new Hono<{ Bindings: Env }>();

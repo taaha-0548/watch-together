@@ -54,9 +54,9 @@ describe("RoomDO", () => {
 
     // A message to the woken object is delivered to BOTH sockets, with names
     // recovered from the serialized attachments (constructor re-ran).
-    a.ws!.send(JSON.stringify({ type: "echo", text: "still here?" }));
-    expect(await a.nextOf("echo")).toMatchObject({ text: "still here?", from: { name: "Ali" } });
-    expect(await b.nextOf("echo")).toMatchObject({ text: "still here?", from: { name: "Ali" } });
+    a.ws!.send(JSON.stringify({ type: "chat.send", id: "msg-after-evict-1", text: "still here?" }));
+    expect((await a.nextOf("chat.msg")).message).toMatchObject({ text: "still here?", name: "Ali" });
+    expect((await b.nextOf("chat.msg")).message).toMatchObject({ text: "still here?", name: "Ali" });
     const prev = await exports.default.fetch(`${ORIGIN}/api/rooms/${body.roomId}/preview`);
     expect((await prev.json()) as { members: string[] }).toMatchObject({ members: expect.arrayContaining(["Ali", "Bo"]) });
   });
@@ -66,7 +66,7 @@ describe("RoomDO", () => {
     const bad = await connect(body.roomId, "http://evil.example");
     expect(bad.res.status).toBe(403);
     const c = await connect(body.roomId);
-    c.ws!.send(JSON.stringify({ type: "echo", text: "hi" }));
+    c.ws!.send(JSON.stringify({ type: "chat.send", id: "msg-before-hello", text: "hi" }));
     expect(await c.next()).toMatchObject({ type: "error", code: "no-hello" });
   });
 });

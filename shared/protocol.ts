@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -26,6 +26,33 @@ export const CLOSE = {
 } as const;
 
 export const NameSchema = z.string().trim().min(1).max(32);
+// ---- chat (section 5.6 / 11.9) ---------------------------------------------
+export const CHAT_MAX_CHARS = 1000;
+export const ChatIdSchema = z.string().min(8).max(64);
+/** One emoji (incl. ZWJ sequences / skin tones / flags). Keeps arbitrary strings out of the reactions table. */
+export const EmojiSchema = z
+  .string()
+  .max(16)
+  // eslint-disable-next-line no-misleading-character-class -- ZWJ/skin-tone members are intentional here
+  .regex(/^(?:\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]*|[\u{1F1E6}-\u{1F1FF}]{2})$/u);
+export const ChatMessageSchema = z.object({
+  id: ChatIdSchema,
+  seq: z.number().int(),
+  userId: z.string(),
+  name: z.string(),
+  /** Empty when deleted (CHAT-10). */
+  text: z.string(),
+  t: z.number(),
+  /** Snapshot taken when the reply was sent, so it survives deletion/trimming of the original (CHAT-07/12). */
+  replyTo: z.object({ id: z.string(), name: z.string(), snippet: z.string() }).nullable(),
+  deleted: z.boolean(),
+  /** emoji -> userIds */
+  reactions: z.record(z.string(), z.array(z.string())),
+});
+export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+export const ChatRejectCode = z.enum(["rate-limited", "too-long", "empty", "invalid", "storage-failed", "forbidden", "not-found"]);
+export type ChatRejectCode = z.infer<typeof ChatRejectCode>;
+
 export const VideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 
 // ---- playback (server-authoritative, section 4.1) -------------------------
@@ -61,6 +88,8 @@ export const ClientMsg = z.discriminatedUnion("type", [
     v: z.number().int(),
     name: NameSchema,
     clientId: z.string().min(8).max(64),
+    /** Room creator's secret (kept in localStorage); lets the server recognise the owner (hash compare). */
+    ownerToken: z.string().min(8).max(128).optional(),
   }),
   z.object({ type: z.literal("ping"), t0: z.number() }),
   z.object({ type: z.literal("cmd"), cmd: CmdBody }),
@@ -70,8 +99,12 @@ export const ClientMsg = z.discriminatedUnion("type", [
     videoId: z.string().optional(),
     duration: z.number().finite().positive().optional(),
   }),
-  // Phase 1 only: plain text broadcast. Replaced by chat.* in Phase 3.
-  z.object({ type: z.literal("echo"), text: z.string().min(1).max(1000) }),
+  // text is length-checked by the server per message so a rejection can name the message id (CHAT-06)
+  z.object({ type: z.literal("chat.send"), id: ChatIdSchema, text: z.string().max(3000), replyTo: z.string().max(64).optional() }),
+  z.object({ type: z.literal("chat.react"), messageId: ChatIdSchema, emoji: EmojiSchema, on: z.boolean() }),
+  z.object({ type: z.literal("chat.delete"), messageId: ChatIdSchema }),
+  z.object({ type: z.literal("chat.history"), beforeSeq: z.number().int() }),
+  z.object({ type: z.literal("typing") }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
 
@@ -90,17 +123,19 @@ export const ServerMsg = z.discriminatedUnion("type", [
     members: z.array(MemberSchema),
     playback: PlaybackSchema,
     serverNow: z.number(),
+    chat: z.array(ChatMessageSchema),
+    hasMoreChat: z.boolean(),
   }),
   z.object({ type: z.literal("pong"), t0: z.number(), serverTime: z.number() }),
   z.object({ type: z.literal("playback"), playback: PlaybackSchema, serverNow: z.number() }),
   z.object({ type: z.literal("system"), text: z.string(), t: z.number() }),
   z.object({ type: z.literal("members"), members: z.array(MemberSchema) }),
-  z.object({
-    type: z.literal("echo"),
-    from: MemberSchema,
-    text: z.string(),
-    t: z.number(),
-  }),
+  z.object({ type: z.literal("chat.msg"), message: ChatMessageSchema }),
+  z.object({ type: z.literal("chat.reactions"), messageId: z.string(), reactions: z.record(z.string(), z.array(z.string())) }),
+  z.object({ type: z.literal("chat.deleted"), messageId: z.string() }),
+  z.object({ type: z.literal("chat.older"), messages: z.array(ChatMessageSchema), hasMore: z.boolean() }),
+  z.object({ type: z.literal("chat.rejected"), id: z.string(), code: ChatRejectCode, message: z.string(), retryable: z.boolean() }),
+  z.object({ type: z.literal("typing"), userId: z.string(), name: z.string() }),
   z.object({
     type: z.literal("error"),
     code: z.enum(["bad-message", "no-hello", "version-mismatch", "too-big", "rejected", "storage-failed"]),

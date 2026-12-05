@@ -7,12 +7,16 @@ import {
   MAX_FRAME_CHARS,
   PROTOCOL_VERSION,
   PlaybackSchema,
+  type ChatRejectCode,
+  type ClientMsg as ClientMsgType,
   type Member,
   type Playback,
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
 import { freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
+import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
+import { sha256Hex } from "./hash";
 
 /** Per-socket data kept via serializeAttachment (limit 16,384 bytes; we use ~150). */
 interface Attachment {
@@ -21,6 +25,11 @@ interface Attachment {
   clientId: string;
   /** Set right before we close a socket because the same client connected again (CONN-13). */
   replaced?: boolean;
+  /** Proved knowledge of the owner token at hello (hash compare). */
+  isOwner?: boolean;
+  /** Recent chat send times for the 5 msgs / 3 s limit (kept here so it survives hibernation). */
+  sent?: number[];
+  lastTypingAt?: number;
 }
 
 const EXPIRY_MS = 30 * 24 * 3600 * 1000; // idle rooms are deleted after 30 days
@@ -41,6 +50,11 @@ export class RoomDO extends DurableObject<Env> {
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     // Every timed behaviour is a row here; one alarm is scheduled for the earliest (assumption 3).
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS deadlines (kind TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+    ensureChatSchema(this.ctx.storage.sql);
+  }
+
+  private get chat() {
+    return new ChatStore(this.ctx.storage.sql);
   }
 
   private getMeta(key: string): string | null {
@@ -199,9 +213,12 @@ export class RoomDO extends DurableObject<Env> {
           other.close(CLOSE.replaced, "replaced");
         }
       }
-      ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId } satisfies Attachment);
+      const ownerHash = this.getMeta("owner_hash");
+      const isOwner = !!msg.ownerToken && !!ownerHash && (await sha256Hex(msg.ownerToken)) === ownerHash;
+      ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId, isOwner } satisfies Attachment);
       // @state ROOM-03 — someone is here: cancel the idle-expiry deadline.
       await this.clearDeadline("expire");
+      const history = this.chat.latest();
       send(ws, {
         type: "welcome",
         v: PROTOCOL_VERSION,
@@ -210,6 +227,8 @@ export class RoomDO extends DurableObject<Env> {
         members: this.members(),
         playback: this.getPlayback(),
         serverNow: Date.now(),
+        chat: history.messages,
+        hasMoreChat: history.hasMore,
       });
       this.broadcast({ type: "members", members: this.members() }, ws);
       if (!replacedSomeone) {
@@ -260,13 +279,78 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
-    // msg.type === "echo"
-    this.broadcast({
-      type: "echo",
-      from: { userId: att.userId, name: att.name },
-      text: msg.text,
-      t: Date.now(),
-    });
+    try {
+      this.handleChat(ws, att, msg);
+    } catch {
+      // @state CHAT-06 — a storage exception never breaks the socket; the sender can retry.
+      if (msg.type === "chat.send") {
+        send(ws, { type: "chat.rejected", id: msg.id, code: "storage-failed", message: "Couldn’t save that message. Retry.", retryable: true });
+      } else {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t do that. Try again.", retryable: true });
+      }
+    }
+  }
+
+  private handleChat(
+    ws: WebSocket,
+    att: Attachment,
+    msg: Extract<ClientMsgType, { type: `chat.${string}` | "typing" }>,
+  ) {
+    const by = { userId: att.userId, name: att.name };
+    const reject = (id: string, code: ChatRejectCode, message: string, retryable: boolean) =>
+      send(ws, { type: "chat.rejected", id, code, message, retryable });
+
+    switch (msg.type) {
+      case "chat.send": {
+        const now = Date.now();
+        const existing = this.chat.get(msg.id);
+        if (existing) {
+          // CHAT-04/05: a resend after reconnect gets the stored copy back; nothing is stored or broadcast twice.
+          send(ws, { type: "chat.msg", message: existing });
+          return;
+        }
+        // @state CHAT-06 — rate limit (per connection), length and storage failures all name the message id.
+        const sent = checkRate(att.sent ?? [], now);
+        if (!sent) {
+          reject(msg.id, "rate-limited", "You’re sending messages too fast. Wait a moment and retry.", true);
+          return;
+        }
+        const res = this.chat.add(by, msg.id, msg.text, msg.replyTo, now);
+        if (!res.ok) {
+          reject(msg.id, res.code, res.message, res.retryable);
+          return;
+        }
+        ws.serializeAttachment({ ...att, sent } satisfies Attachment);
+        this.broadcast({ type: "chat.msg", message: res.message });
+        return;
+      }
+      case "chat.react": {
+        const reactions = this.chat.react(msg.messageId, msg.emoji, att.userId, msg.on);
+        if (!reactions) return reject(msg.messageId, "not-found", "That message no longer exists.", false);
+        this.broadcast({ type: "chat.reactions", messageId: msg.messageId, reactions });
+        return;
+      }
+      case "chat.delete": {
+        const r = this.chat.remove(msg.messageId, att.userId, !!att.isOwner);
+        if (r === "forbidden") return reject(msg.messageId, "forbidden", "You can only delete your own messages.", false);
+        if (r === "not-found") return reject(msg.messageId, "not-found", "That message no longer exists.", false);
+        this.broadcast({ type: "chat.deleted", messageId: msg.messageId });
+        return;
+      }
+      case "chat.history": {
+        const page = this.chat.page(msg.beforeSeq, CHAT_PAGE);
+        send(ws, { type: "chat.older", messages: page.messages, hasMore: page.hasMore });
+        return;
+      }
+      case "typing": {
+        // @state CHAT-11 — throttled to 1 per 3 s per connection; relayed only, never persisted.
+        const now = Date.now();
+        if (att.lastTypingAt && now - att.lastTypingAt < TYPING_THROTTLE_MS) return;
+        ws.serializeAttachment({ ...att, lastTypingAt: now } satisfies Attachment);
+        this.broadcast({ type: "typing", userId: att.userId, name: att.name }, ws);
+        return;
+      }
+    }
   }
 
   private async onSocketGone(ws: WebSocket) {
