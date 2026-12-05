@@ -49,8 +49,11 @@ export function reducePlayback(pb: Playback, cmd: CmdBody, ctx: CmdContext): Red
       // @state PB-01 — paused -> playing from the *current computed* position.
       if (pb.status === "playing") return { ok: true, changed: false, playback: pb, system: null };
       if (!pb.videoId) return { ok: false, reason: "Nothing is loaded yet" };
-      const next = bump(pb, { status: "playing", posAtRef: here, refServerTime: ctx.now, cause: "play" }, ctx);
-      return { ok: true, changed: true, playback: next, system: `${who} played at ${formatTime(here)}` };
+      // Pressing play on a finished video replays it from the start (as every video site does).
+      const atEnd = pb.duration !== null && here >= pb.duration - 0.5;
+      const from = atEnd ? 0 : here;
+      const next = bump(pb, { status: "playing", posAtRef: from, refServerTime: ctx.now, cause: "play" }, ctx);
+      return { ok: true, changed: true, playback: next, system: atEnd ? `${who} replayed the video` : `${who} played at ${formatTime(here)}` };
     }
     case "pause": {
       // @state PB-02 — position frozen at the server-receipt time.
@@ -63,6 +66,7 @@ export function reducePlayback(pb: Playback, cmd: CmdBody, ctx: CmdContext): Red
       if (!pb.videoId) return { ok: false, reason: "Nothing is loaded yet" };
       if (!Number.isFinite(cmd.pos) || cmd.pos < 0) return { ok: false, reason: "Invalid position" };
       const pos = pb.duration !== null ? Math.min(cmd.pos, pb.duration) : cmd.pos;
+      if (pb.status === "paused" && pos === pb.posAtRef) return { ok: true, changed: false, playback: pb, system: null }; // already there
       const next = bump(
         pb,
         { posAtRef: pos, refServerTime: ctx.now, cause: "seek", lastSeek: { fromPos: here, seq: pb.seq + 1, at: ctx.now } },
@@ -99,6 +103,19 @@ export function reducePlayback(pb: Playback, cmd: CmdBody, ctx: CmdContext): Red
       return { ok: true, changed: true, playback: next, system: `${who} loaded a new video` };
     }
   }
+}
+
+/**
+ * @state PB-06 — first `ended` report for the current seq (or computed pos >= duration) pauses the room at the end.
+ * Idempotent: once paused, later duplicate reports change nothing. Returns null when there is nothing to do.
+ * (Auto-advance to the next queue item arrives with the queue in Phase 4; with no queue the room stays on the ended video.)
+ */
+export function endPlayback(pb: Playback, now: number): Playback | null {
+  if (pb.status !== "playing" || !pb.videoId) return null;
+  const here = expectedPosition(pb, now);
+  // a lone client that is ahead of the room must not end it for everyone
+  if (pb.duration && here < pb.duration - 2) return null;
+  return { ...pb, status: "paused", posAtRef: pb.duration ?? here, refServerTime: now, cause: "ended", seq: pb.seq + 1 };
 }
 
 /** ROOM-04: freeze a playing room at its computed position (no state change when already paused). */

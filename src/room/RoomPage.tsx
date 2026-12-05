@@ -343,18 +343,18 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
           {fsOn && (
             // YouTube's iframe swallows mouse events, so a strip over the bottom edge wakes the controls
-            <div className="absolute inset-x-0 bottom-0 z-10 h-20" onMouseMove={poke} onTouchStart={poke} aria-hidden="true" />
+            <div className="absolute inset-x-0 top-0 z-10 h-20" onMouseMove={poke} onTouchStart={poke} aria-hidden="true" />
           )}
           <div
             onFocusCapture={() => fsOn && poke()}
             onMouseMove={() => fsOn && poke()}
             className={`flex flex-wrap items-center justify-between gap-2 ${
               fsOn
-                ? `absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-5 pb-5 pt-12 text-[#e9e6df] transition-opacity duration-300 [color-scheme:dark] ${showCtl ? "opacity-100" : "pointer-events-none opacity-0"}`
+                ? `absolute inset-x-0 top-0 z-20 justify-center bg-gradient-to-b from-black/75 to-transparent px-5 pb-10 pt-4 text-[#e9e6df] transition-opacity duration-300 [color-scheme:dark] ${showCtl ? "opacity-100" : "pointer-events-none opacity-0"}`
                 : "mt-3"
             }`}
           >
-            <div className="min-w-0">
+            <div className={`min-w-0 ${fsOn ? "hidden" : ""}`}>
               <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
               <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
                 <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
@@ -395,7 +395,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                   ))}
                 </select>
               </label>
-              <button className={pill} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
+              <button className={`${pill} ${fsOn ? "!hidden" : ""}`} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
                 <Icon name="theater" size={18} /> <span className="hidden xl:inline">Theater</span>
               </button>
               {fsOn && (

@@ -95,7 +95,7 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cmd"), cmd: CmdBody }),
   z.object({
     type: z.literal("player"),
-    state: z.enum(["ready", "loading", "buffering", "playing"]),
+    state: z.enum(["ready", "loading", "buffering", "playing", "ended"]),
     videoId: z.string().optional(),
     duration: z.number().finite().positive().optional(),
   }),

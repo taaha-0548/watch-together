@@ -14,7 +14,7 @@ import {
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
-import { freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
+import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
 import { sha256Hex } from "./hash";
 
@@ -271,6 +271,18 @@ export class RoomDO extends DurableObject<Env> {
           this.persistPlayback({ ...pb, duration: msg.duration });
         } catch {
           /* non-fatal: the clamp simply stays disabled */
+        }
+      }
+      if (msg.state === "ended" && msg.videoId === pb.videoId) {
+        const next = endPlayback(pb, Date.now());
+        if (next) {
+          try {
+            this.persistPlayback(next);
+          } catch {
+            return; // another member's report (or the next one) will retry
+          }
+          this.broadcast({ type: "playback", playback: next, serverNow: Date.now() });
+          this.broadcast({ type: "system", text: "The video ended", t: Date.now() });
         }
       }
       return;

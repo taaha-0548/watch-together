@@ -227,6 +227,30 @@ describe("playback over the real Durable Object", () => {
     expect((await watcher.nextOf("system")).text).toBe("Ali left");
   });
 
+  it("[PB-06][PLY-08] a finished video pauses the room at its end once; an early or repeated ended report changes nothing", async () => {
+    const { body } = await createRoom();
+    const a = await join(body.roomId, "Ali");
+    const b = await join(body.roomId, "Bo");
+    a.ws!.send(cmd({ name: "load", videoId: VIDEO }));
+    await a.nextOf("playback");
+    a.ws!.send(JSON.stringify({ type: "player", state: "ready", videoId: VIDEO, duration: 19 }));
+    // reported at 0 s of a 19 s video: a lone client must not end the room
+    b.ws!.send(JSON.stringify({ type: "player", state: "ended", videoId: VIDEO }));
+    a.ws!.send(cmd({ name: "seek", pos: 18.5 }));
+    expect((await a.nextOf("playback")).playback.status).toBe("playing");
+    a.drain();
+    b.ws!.send(JSON.stringify({ type: "player", state: "ended", videoId: VIDEO }));
+    const ended = (await a.nextOf("playback")).playback;
+    expect(ended).toMatchObject({ status: "paused", posAtRef: 19, cause: "ended" });
+    expect(await readPlayback(body.roomId)).toEqual(ended);
+    a.drain();
+    a.ws!.send(JSON.stringify({ type: "player", state: "ended", videoId: VIDEO })); // duplicate: ignored
+    a.ws!.send(JSON.stringify({ type: "chat.send", id: "msg-after-end-01", text: "gg" }));
+    expect((await a.nextOf("chat.msg")).message.text).toBe("gg"); // the next thing heard is the chat, not another playback
+    a.ws!.send(cmd({ name: "play" }));
+    expect((await a.nextOf("playback")).playback).toMatchObject({ status: "playing", posAtRef: 0 }); // play on a finished video replays it
+  });
+
   it("[MEM-03] rename updates the member list for everyone, is announced, and old messages keep the old name", async () => {
     const { body } = await createRoom();
     const a = await join(body.roomId, "Ali");

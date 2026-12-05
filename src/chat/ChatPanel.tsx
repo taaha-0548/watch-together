@@ -100,7 +100,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
     <aside
       className={
         overlay
-          ? "absolute bottom-4 right-4 top-4 z-30 flex w-[min(340px,82vw)] flex-col overflow-hidden rounded-lg border border-white/10 bg-bg/30 text-fg backdrop-blur-[3px] transition-colors duration-200 [color-scheme:dark] hover:bg-bg/90 focus-within:bg-bg/90"
+          ? "absolute bottom-4 right-4 top-[4.5rem] z-30 flex w-[min(340px,82vw)] flex-col overflow-hidden rounded-lg border border-white/10 bg-bg/30 text-fg backdrop-blur-[3px] transition-colors duration-200 [color-scheme:dark] hover:bg-bg/90 focus-within:bg-bg/90"
           : "flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none"
       }
       aria-label="Chat"
@@ -261,7 +261,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
 
           <form className="relative flex items-center gap-2 border-t border-line p-2" onSubmit={submit}>
             {picker === "composer" && (
-              <div className="absolute bottom-14 right-2 z-10">
+              <div className="absolute bottom-14 left-2 right-2 z-10 flex justify-end">
                 <Suspense fallback={<p className="rounded bg-raised p-2 text-xs">Loading…</p>}>
                   <EmojiPicker onPick={(e) => setDraft((d) => d + e)} onClose={() => setPicker(null)} />
                 </Suspense>

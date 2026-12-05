@@ -3,12 +3,14 @@ import type { Playback } from "./protocol";
 export const DRIFT_OK_S = 0.35;
 export const DRIFT_SEEK_S = 2;
 
-type PosState = Pick<Playback, "status" | "posAtRef" | "refServerTime" | "rate">;
+type PosState = Pick<Playback, "status" | "posAtRef" | "refServerTime" | "rate"> & { duration?: number | null };
 
 /** Where the room's playhead should be at `serverNow` (ms). Spec 4.1. */
 export function expectedPosition(pb: PosState, serverNow: number): number {
   if (pb.status === "paused") return pb.posAtRef;
-  return Math.max(0, pb.posAtRef + ((serverNow - pb.refServerTime) / 1000) * pb.rate);
+  const pos = Math.max(0, pb.posAtRef + ((serverNow - pb.refServerTime) / 1000) * pb.rate);
+  // never past the end of the video (PB-03/PB-06): a finished video must not look like an ever-growing position
+  return pb.duration ? Math.min(pos, pb.duration) : pos;
 }
 
 export type DriftAction = "none" | "nudge" | "seek";

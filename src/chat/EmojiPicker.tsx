@@ -10,6 +10,11 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
     void import("emoji-picker-element").then(() => {
       if (cancelled || !host.current) return;
       picker = document.createElement("emoji-picker");
+      // fit the container (the chat panel is only ~340px wide in the fullscreen overlay)
+      picker.style.width = "100%";
+      picker.style.height = "min(20rem, 55dvh)";
+      picker.style.setProperty("--num-columns", "7");
+      picker.style.setProperty("--emoji-size", "1.5rem");
       picker.addEventListener("emoji-click", handler);
       host.current.appendChild(picker);
     });
@@ -22,5 +27,5 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
       document.removeEventListener("keydown", onKey);
     };
   }, [onPick, onClose]);
-  return <div ref={host} className="overflow-hidden rounded shadow-lg" />;
+  return <div ref={host} className="w-[min(20rem,calc(100vw-1.5rem))] max-w-full overflow-hidden rounded-lg shadow-lg" />;
 }

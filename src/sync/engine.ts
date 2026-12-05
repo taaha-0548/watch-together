@@ -12,7 +12,7 @@ export const USER_INTERACTION_MS = 5000;
 export const HOLD_AFTER_CMD_MS = 3000;
 
 export type PlayerReport = {
-  state: "ready" | "loading" | "buffering" | "playing";
+  state: "ready" | "loading" | "buffering" | "playing" | "ended";
   videoId?: string;
   duration?: number;
 };
@@ -114,6 +114,8 @@ export class SyncEngine {
   }
 
   // ---- player -> engine -----------------------------------------------------
+  private endedSeq = -1;
+
   onPlayerState(state: number) {
     const now = this.d.now();
 
@@ -142,6 +144,14 @@ export class SyncEngine {
     }
     if (!this.pb || !this.pb.videoId) return;
 
+    if (state === YT_STATE.ENDED) {
+      // @state PLY-08 — report `ended` once per seq; the server decides what happens next.
+      if (this.pb.status === "playing" && this.endedSeq !== this.pb.seq) {
+        this.endedSeq = this.pb.seq;
+        this.d.report({ state: "ended", videoId: this.pb.videoId });
+      }
+      return;
+    }
     if (state === YT_STATE.PLAYING) {
       // @state PLY-06 — drift loop is active while playing (see checkDrift).
       if (this.consumeEcho("playing")) return;
