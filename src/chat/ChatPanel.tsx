@@ -346,7 +346,7 @@ export function ChatPanel({ session, overlay = false, onClose }: { session: Room
               </div>
             )}
             {!overlay && <Avatar name={me} size={28} />}
-            <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1">
+            <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1 ring-1 ring-transparent focus-within:ring-white/30">
               <input
                 className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"
                 value={draft}
@@ -356,6 +356,7 @@ export function ChatPanel({ session, overlay = false, onClose }: { session: Room
                   if (e.target.value) session.typing();
                 }}
                 aria-label="Message"
+                data-chat-input
                 autoComplete="off"
                 placeholder="Chat with the room"
               />
