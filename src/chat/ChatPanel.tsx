@@ -4,12 +4,14 @@ import { formatTime } from "../../shared/sync-math";
 import { CHAT_MAX_CHARS } from "../../shared/protocol";
 import type { RoomSession } from "../room/session";
 import { useRoom } from "../room/store";
+import { Avatar, nameColor } from "../ui/Avatar";
+import { Icon } from "../ui/icons";
 import { activeTypers, chatView, replyTarget, tokenize, type ChatItem } from "./chat-state";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export function ChatPanel({ session }: { session: RoomSession }) {
   const chat = useRoom((s) => s.chat);
@@ -19,6 +21,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const replyId = useRoom((s) => s.replyTo);
   const setStore = useRoom((s) => s.set);
   const playback = useRoom((s) => s.playback);
+  const [tab, setTab] = useState<"chat" | "people">("chat");
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [picker, setPicker] = useState<"composer" | string | null>(null);
@@ -27,6 +30,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const listRef = useRef<HTMLDivElement>(null);
   const prevCount = useRef(0);
   const view = chatView(chat);
+  const me = members.find((m) => m.userId === userId)?.name ?? "?";
 
   // typing indicators expire on their own (CHAT-11)
   useEffect(() => {
@@ -68,118 +72,153 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   function jump(id: string) {
     const el = document.getElementById(`msg-${id}`);
     el?.scrollIntoView({ block: "center" });
-    el?.classList.add("ring-2", "ring-indigo-400");
-    setTimeout(() => el?.classList.remove("ring-2", "ring-indigo-400"), 1500);
+    el?.classList.add("bg-white/10");
+    setTimeout(() => el?.classList.remove("bg-white/10"), 1500);
   }
 
-  return (
-    <aside className="flex min-h-0 flex-col" aria-label="Chat">
-      <p className="text-sm opacity-70">In room: {members.map((m) => m.name).join(", ")}</p>
+  const tabCls = (on: boolean) =>
+    `rounded-full px-3 py-1 text-sm font-medium ${on ? "bg-fg text-bg" : "bg-raised text-fg hover:bg-hover"}`;
 
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={listRef}
-          role="log"
-          aria-live="polite"
-          className="my-2 h-full space-y-1 overflow-y-auto text-sm"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-            setAtBottom(bottom);
-            if (bottom) setUnseen(0);
-          }}
-        >
-          {view === "loading" && (
-            <div aria-busy="true" className="space-y-2 p-1">
-              {[60, 80, 45].map((w) => (
-                <div key={w} className="h-4 animate-pulse rounded bg-white/10" style={{ width: `${w}%` }} />
-              ))}
-            </div>
-          )}
-          {view === "empty" && feed.every((r) => !r.item) && (
-            <p className="p-2 text-center opacity-60">No messages yet — say hi 👋</p>
-          )}
-          {chat.hasMore && (
-            <button className="w-full rounded bg-white/5 py-1 text-xs hover:bg-white/10" onClick={() => session.loadOlder()}>
-              Load older messages
-            </button>
-          )}
-          {feed.map((r) =>
-            r.item ? (
-              <Bubble
-                key={r.key}
-                item={r.item}
-                mine={r.item.msg.userId === userId}
-                userId={userId}
-                session={session}
-                replyState={r.item.msg.replyTo ? replyTarget(chat, r.item.msg.replyTo.id) : null}
-                onReply={() => setStore({ replyTo: r.item!.msg.id })}
-                onJump={jump}
-                picker={picker === r.item.msg.id}
-                setPicker={(open) => setPicker(open ? r.item!.msg.id : null)}
-                canSeek={!!playback?.videoId}
-              />
-            ) : (
-              <p key={r.key} className="px-1 text-xs italic opacity-60">
-                {r.text}
-              </p>
-            ),
-          )}
-        </div>
-        {!atBottom && (
-          <button
-            className="absolute bottom-3 right-3 rounded-full bg-indigo-600 px-3 py-1 text-xs shadow"
-            onClick={() => {
-              const el = listRef.current;
-              if (el) el.scrollTop = el.scrollHeight;
-            }}
-          >
-            {unseen ? `${unseen} new ↓` : "Latest ↓"}
+  return (
+    <aside className="flex h-[70vh] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface lg:h-full lg:min-h-0" aria-label="Chat">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2">
+        <h2 className="font-medium">Live chat</h2>
+        <div className="flex gap-1" role="tablist">
+          <button role="tab" aria-selected={tab === "chat"} className={tabCls(tab === "chat")} onClick={() => setTab("chat")}>
+            Chat
           </button>
-        )}
+          <button role="tab" aria-selected={tab === "people"} className={tabCls(tab === "people")} onClick={() => setTab("people")}>
+            People · {members.length}
+          </button>
+        </div>
       </div>
 
-      <p className="h-5 px-1 text-xs opacity-70" aria-live="polite">
-        {typers.length === 1 && `${typers[0]} is typing…`}
-        {typers.length === 2 && `${typers[0]} and ${typers[1]} are typing…`}
-        {typers.length > 2 && "Several people are typing…"}
-      </p>
-
-      {reply && (
-        <div className="mb-1 flex items-start gap-2 rounded border-l-2 border-indigo-400 bg-white/5 p-1 text-xs">
-          <span className="min-w-0 flex-1 truncate">
-            Replying to <b>{reply.name}</b>: {reply.deleted ? "message deleted" : reply.text}
-          </span>
-          <button aria-label="Cancel reply" onClick={() => setStore({ replyTo: null })}>
-            ✕
-          </button>
-        </div>
-      )}
-
-      <form className="relative flex gap-2" onSubmit={submit}>
-        {picker === "composer" && (
-          <div className="absolute bottom-12 right-0 z-10">
-            <Suspense fallback={<p className="rounded bg-zinc-800 p-2 text-xs">Loading…</p>}>
-              <EmojiPicker onPick={(e) => setDraft((d) => d + e)} onClose={() => setPicker(null)} />
-            </Suspense>
+      {tab === "people" ? (
+        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+          {members.map((m) => (
+            <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-white/5">
+              <Avatar name={m.name} size={32} />
+              <span className="min-w-0 flex-1 truncate">{m.name}</span>
+              {m.userId === userId && <span className="text-xs text-muted">You</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <div className="relative min-h-0 flex-1">
+            <div
+              ref={listRef}
+              role="log"
+              aria-live="polite"
+              className="h-full space-y-0.5 overflow-y-auto px-2 py-2 text-sm"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+                setAtBottom(bottom);
+                if (bottom) setUnseen(0);
+              }}
+            >
+              {view === "loading" && (
+                <div aria-busy="true" className="space-y-3 p-1">
+                  {[60, 80, 45].map((w) => (
+                    <div key={w} className="flex items-center gap-2">
+                      <div className="h-7 w-7 animate-pulse rounded-full bg-raised" />
+                      <div className="h-3 animate-pulse rounded bg-raised" style={{ width: `${w}%` }} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {view === "empty" && feed.every((r) => !r.item) && (
+                <p className="px-4 py-6 text-center text-muted">No messages yet. Say hi to the room 👋</p>
+              )}
+              {chat.hasMore && (
+                <button className="mb-1 w-full rounded-full bg-raised py-1 text-xs hover:bg-hover" onClick={() => session.loadOlder()}>
+                  Load older messages
+                </button>
+              )}
+              {feed.map((r) =>
+                r.item ? (
+                  <Bubble
+                    key={r.key}
+                    item={r.item}
+                    mine={r.item.msg.userId === userId}
+                    userId={userId}
+                    session={session}
+                    replyState={r.item.msg.replyTo ? replyTarget(chat, r.item.msg.replyTo.id) : null}
+                    onReply={() => setStore({ replyTo: r.item!.msg.id })}
+                    onJump={jump}
+                    picker={picker === r.item.msg.id}
+                    setPicker={(open) => setPicker(open ? r.item!.msg.id : null)}
+                    canSeek={!!playback?.videoId}
+                  />
+                ) : (
+                  <p key={r.key} className="px-2 py-0.5 text-xs text-muted">
+                    {r.text}
+                  </p>
+                ),
+              )}
+            </div>
+            {!atBottom && (
+              <button
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-fg px-3 py-1 text-xs font-medium text-bg shadow-lg"
+                onClick={() => {
+                  const el = listRef.current;
+                  if (el) el.scrollTop = el.scrollHeight;
+                }}
+              >
+                {unseen ? `${unseen} new messages ↓` : "Jump to latest ↓"}
+              </button>
+            )}
           </div>
-        )}
-        <input
-          className="min-w-0 flex-1 rounded bg-white/10 px-3 py-2 text-base"
-          value={draft}
-          maxLength={CHAT_MAX_CHARS}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            if (e.target.value) session.typing();
-          }}
-          aria-label="Message"
-          placeholder="Message"
-        />
-        <button type="button" className="rounded bg-white/10 px-2" aria-label="Emoji" onClick={() => setPicker(picker === "composer" ? null : "composer")}>
-          😊
-        </button>
-        <button className="rounded bg-indigo-600 px-4 py-2">Send</button>
-      </form>
+
+          <p className="h-5 px-3 text-xs text-muted" aria-live="polite">
+            {typers.length === 1 && `${typers[0]} is typing…`}
+            {typers.length === 2 && `${typers[0]} and ${typers[1]} are typing…`}
+            {typers.length > 2 && "Several people are typing…"}
+          </p>
+
+          {reply && (
+            <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg border-l-2 border-link bg-raised p-2 text-xs">
+              <span className="min-w-0 flex-1 truncate">
+                Replying to <b>{reply.name}</b>: {reply.deleted ? "message deleted" : reply.text}
+              </span>
+              <button aria-label="Cancel reply" onClick={() => setStore({ replyTo: null })}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          )}
+
+          <form className="relative flex items-center gap-2 border-t border-line p-2" onSubmit={submit}>
+            {picker === "composer" && (
+              <div className="absolute bottom-14 right-2 z-10">
+                <Suspense fallback={<p className="rounded bg-raised p-2 text-xs">Loading…</p>}>
+                  <EmojiPicker onPick={(e) => setDraft((d) => d + e)} onClose={() => setPicker(null)} />
+                </Suspense>
+              </div>
+            )}
+            <Avatar name={me} size={28} />
+            <div className="flex min-w-0 flex-1 items-center rounded-full bg-raised pl-4 pr-1">
+              <input
+                className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"
+                value={draft}
+                maxLength={CHAT_MAX_CHARS}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (e.target.value) session.typing();
+                }}
+                aria-label="Message"
+                placeholder="Chat with the room"
+              />
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full hover:bg-hover" aria-label="Emoji" onClick={() => setPicker(picker === "composer" ? null : "composer")}>
+                <Icon name="smile" size={20} />
+              </button>
+            </div>
+            <button className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-bg disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
+              <Icon name="send" size={18} />
+            </button>
+          </form>
+        </>
+      )}
     </aside>
   );
 }
@@ -200,91 +239,101 @@ function Bubble(props: {
   const { msg, status } = item;
   const owner = useRoom((s) => s.isOwner);
   const canDelete = status === "sent" && !msg.deleted && (mine || owner);
+  const iconBtn = "grid h-6 w-6 place-items-center rounded hover:bg-hover";
 
   return (
     <div
       id={`msg-${msg.id}`}
-      className={`group relative rounded px-1 py-0.5 transition-shadow ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-red-900/30" : ""}`}
+      className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-white/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
     >
-      <div className="flex items-baseline gap-2">
-        <b className="truncate">{msg.name}</b>
-        {status === "sent" && <time className="text-xs opacity-50" title={new Date(msg.t).toLocaleString()}>{clock(msg.t)}</time>}
-        {status === "pending" && <span className="text-xs opacity-60">sending…</span>}
+      <Avatar name={msg.name} size={28} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <b className="truncate text-[13px] font-medium" style={{ color: nameColor(msg.name) }}>
+            {msg.name}
+          </b>
+          {status === "sent" && (
+            <time className="text-[11px] text-muted" title={new Date(msg.t).toLocaleString()}>
+              {clock(msg.t)}
+            </time>
+          )}
+          {status === "pending" && <span className="text-[11px] text-muted">Sending…</span>}
+        </div>
+
+        {msg.replyTo && (
+          <button
+            className="mb-0.5 block w-full truncate rounded border-l-2 border-line bg-raised px-2 py-0.5 text-left text-xs text-muted"
+            onClick={() => (replyState === "present" ? props.onJump(msg.replyTo!.id) : replyState === "not-loaded" ? session.loadOlder() : undefined)}
+          >
+            <b className="text-fg">{msg.replyTo.name}</b> {msg.replyTo.snippet}
+            {replyState === "deleted" && <i className="ml-1">· Original deleted</i>}
+            {replyState === "not-loaded" && <i className="ml-1">· Load older</i>}
+          </button>
+        )}
+
+        {msg.deleted ? (
+          <p className="italic text-muted">Message deleted</p>
+        ) : (
+          <p className="whitespace-pre-wrap break-words leading-snug">
+            <RichText text={msg.text} session={session} canSeek={props.canSeek} />
+          </p>
+        )}
+        {!msg.deleted && <LinkCards text={msg.text} session={session} />}
+
+        {status === "failed" && (
+          <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-danger">
+            <span>{item.error ?? "Couldn’t send."}</span>
+            <button className="font-medium underline" onClick={() => session.retryChat(msg.id)}>
+              Retry
+            </button>
+            <button className="font-medium underline" onClick={() => session.discardChat(msg.id)}>
+              Delete
+            </button>
+          </p>
+        )}
+
+        {status === "sent" && !msg.deleted && Object.keys(msg.reactions).length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {Object.entries(msg.reactions).map(([emoji, users]) => {
+              const on = !!userId && users.includes(userId);
+              return (
+                <button
+                  key={emoji}
+                  className={`rounded-full border px-2 text-xs ${on ? "border-link bg-link/20" : "border-line bg-raised"}`}
+                  title={`${users.length} reaction${users.length === 1 ? "" : "s"}`}
+                  aria-pressed={on}
+                  onClick={() => session.react(msg.id, emoji, !on)}
+                >
+                  {emoji} {users.length}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {msg.replyTo && (
-        <button
-          className="mb-0.5 block w-full truncate rounded border-l-2 border-white/30 bg-white/5 px-1 text-left text-xs opacity-80"
-          onClick={() => (replyState === "present" ? props.onJump(msg.replyTo!.id) : replyState === "not-loaded" ? session.loadOlder() : undefined)}
-        >
-          <b>{msg.replyTo.name}</b>: {msg.replyTo.snippet}
-          {replyState === "deleted" && <i className="ml-1 opacity-70">· Original deleted</i>}
-          {replyState === "not-loaded" && <i className="ml-1 opacity-70">· Load older</i>}
-        </button>
-      )}
-
-      {msg.deleted ? (
-        <p className="italic opacity-50">message deleted</p>
-      ) : (
-        <p className="whitespace-pre-wrap break-words">
-          <RichText text={msg.text} session={session} canSeek={props.canSeek} />
-        </p>
-      )}
-      {!msg.deleted && <LinkCards text={msg.text} session={session} />}
-
-      {status === "failed" && (
-        <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-red-300">
-          <span>⚠ {item.error ?? "Couldn’t send"}</span>
-          <button className="underline" onClick={() => session.retryChat(msg.id)}>
-            Retry
-          </button>
-          <button className="underline" onClick={() => session.discardChat(msg.id)}>
-            Delete
-          </button>
-        </p>
-      )}
-
-      {status === "sent" && !msg.deleted && Object.keys(msg.reactions).length > 0 && (
-        <div className="mt-0.5 flex flex-wrap gap-1">
-          {Object.entries(msg.reactions).map(([emoji, users]) => {
-            const on = !!userId && users.includes(userId);
-            return (
-              <button
-                key={emoji}
-                className={`rounded-full px-2 text-xs ${on ? "bg-indigo-600" : "bg-white/10"}`}
-                title={`${users.length} reaction${users.length === 1 ? "" : "s"}`}
-                aria-pressed={on}
-                onClick={() => session.react(msg.id, emoji, !on)}
-              >
-                {emoji} {users.length}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {status === "sent" && !msg.deleted && (
-        <div className="absolute -top-3 right-1 hidden gap-1 rounded bg-zinc-800 px-1 text-xs shadow group-focus-within:flex group-hover:flex">
+        <div className="absolute -top-3 right-2 hidden items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex">
           {QUICK.map((e) => (
-            <button key={e} aria-label={`React ${e}`} onClick={() => session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""))}>
+            <button key={e} className={iconBtn} aria-label={`React ${e}`} onClick={() => session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""))}>
               {e}
             </button>
           ))}
-          <button aria-label="More reactions" onClick={() => props.setPicker(!props.picker)}>
-            ＋
+          <button className={iconBtn} aria-label="More reactions" onClick={() => props.setPicker(!props.picker)}>
+            <Icon name="smile" size={16} />
           </button>
-          <button aria-label="Reply" onClick={props.onReply}>
-            ↩
+          <button className={iconBtn} aria-label="Reply" onClick={props.onReply}>
+            <Icon name="reply" size={16} />
           </button>
           {canDelete && (
-            <button aria-label="Delete message" onClick={() => session.deleteChat(msg.id)}>
-              🗑
+            <button className={iconBtn} aria-label="Delete message" onClick={() => session.deleteChat(msg.id)}>
+              <Icon name="trash" size={16} />
             </button>
           )}
         </div>
       )}
       {props.picker && (
-        <div className="absolute right-0 top-4 z-10">
+        <div className="absolute right-2 top-5 z-10">
           <Suspense fallback={null}>
             <EmojiPicker
               onPick={(e) => {
@@ -307,14 +356,14 @@ function RichText({ text, session, canSeek }: { text: string; session: RoomSessi
       {tokenize(text).map((t, i) => {
         if (t.kind === "link") {
           return (
-            <a key={i} href={t.href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">
+            <a key={i} href={t.href} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
               {t.text}
             </a>
           );
         }
         if (t.kind === "time" && canSeek) {
           return (
-            <button key={i} className="text-indigo-300 underline" title={`Seek to ${formatTime(t.seconds)}`} onClick={() => session.command({ name: "seek", pos: t.seconds })}>
+            <button key={i} className="rounded bg-link/15 px-1 text-link hover:bg-link/25" title={`Seek to ${formatTime(t.seconds)}`} onClick={() => session.command({ name: "seek", pos: t.seconds })}>
               {t.text}
             </button>
           );
@@ -334,10 +383,13 @@ function LinkCards({ text, session }: { text: string; session: RoomSession }) {
   return (
     <>
       {cards.slice(0, 1).map((p) => (
-        <div key={p.videoId} className="mt-1 flex items-center gap-2 rounded bg-white/5 p-1 text-xs">
-          <span className="min-w-0 flex-1 truncate">▶ YouTube video</span>
+        <div key={p.videoId} className="mt-1 flex items-center gap-2 rounded-lg border border-line bg-raised p-2 text-xs">
+          <span className="grid h-8 w-12 shrink-0 place-items-center rounded bg-black">
+            <Icon name="play" size={16} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">YouTube video</span>
           <button
-            className="rounded bg-indigo-600 px-2 py-1"
+            className="rounded-full bg-fg px-3 py-1 font-medium text-bg"
             onClick={() => session.command({ name: "load", videoId: p.videoId, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}) })}
           >
             Play now

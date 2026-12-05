@@ -1,5 +1,66 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; }
-html, body, #root { height: 100%; }
-body { margin: 0; background: #0b0d12; color: #e8eaf0; font-family: system-ui, sans-serif; }
+/* Design tokens: a layered near-black scale (video-site dark mode), one calm blue for links, one
+   brand gradient used only on the logo mark and the primary "live" accents. */
+@theme {
+  --color-bg: #0f0f0f;
+  --color-surface: #181818;
+  --color-raised: #272727;
+  --color-hover: #3a3a3a;
+  --color-line: #303030;
+  --color-fg: #f1f1f1;
+  --color-muted: #aaaaaa;
+  --color-link: #3ea6ff;
+  --color-live: #2ba640;
+  --color-warn: #f5b942;
+  --color-danger: #ff5a5f;
+  --font-sans: Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible keyboard focus everywhere, none for mouse. */
+:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Slim scrollbars like the big video sites. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a4a transparent;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse-dot {
+  animation: pulse-dot 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-dot,
+  .animate-pulse {
+    animation: none;
+  }
+}
