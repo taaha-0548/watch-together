@@ -9,7 +9,7 @@ const playback = {
   setBy: null, cause: "pause", duration: null, lastSeek: null,
 } as const;
 const welcomeMsg: ServerMsg = {
-  type: "welcome", v: PROTOCOL_VERSION, userId: "u1", roomName: "R", members: [], playback, serverNow: 0,
+  type: "welcome", v: PROTOCOL_VERSION, userId: "u1", roomName: "R", members: [], queue: [], playback, serverNow: 0,
   chat: [],
   hasMoreChat: false,
 };

@@ -248,6 +248,14 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     // goFullscreen only reads refs and the stable store setter
   }, []);
 
+  function addToQueue() {
+    const parsed = parseYouTubeUrl(url);
+    if (!parsed) return setUrlError("That doesn’t look like a YouTube link.");
+    setUrlError(null);
+    session.queueAdd(parsed.videoId, parsed.startAt);
+    setUrl("");
+  }
+
   function loadUrl(e: React.FormEvent) {
     e.preventDefault();
     const parsed = parseYouTubeUrl(url);
@@ -284,7 +292,10 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          <button className="min-h-10 rounded-r-md border border-l-0 border-line bg-raised px-5 text-sm font-medium hover:bg-hover">Play</button>
+          <button className="min-h-10 border border-l-0 border-line bg-raised px-4 text-sm font-medium hover:bg-hover">Play</button>
+          <button type="button" onClick={addToQueue} className="min-h-10 rounded-r-md border border-l-0 border-line bg-raised px-4 text-sm font-medium hover:bg-hover">
+            Add to queue
+          </button>
         </form>
         <div className="ml-auto flex items-center gap-3 md:ml-0">
           <AvatarStack names={names} />

@@ -115,6 +115,8 @@ export function endPlayback(pb: Playback, now: number): Playback | null {
   const here = expectedPosition(pb, now);
   // a lone client that is ahead of the room must not end it for everyone
   if (pb.duration && here < pb.duration - 2) return null;
+  // a late duplicate report for the previous copy of the same video must not end a video that just started
+  if (!pb.duration && here < 2) return null;
   return { ...pb, status: "paused", posAtRef: pb.duration ?? here, refServerTime: now, cause: "ended", seq: pb.seq + 1 };
 }
 

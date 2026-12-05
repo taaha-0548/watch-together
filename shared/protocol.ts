@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -55,6 +55,17 @@ export type ChatRejectCode = z.infer<typeof ChatRejectCode>;
 
 export const VideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 
+// ---- queue (section 5.7 / 11.8) ----------------------------------------------
+export const QueueItemSchema = z.object({
+  id: ChatIdSchema,
+  videoId: VideoIdSchema,
+  /** The videoId until metadata arrives or when it cannot be fetched (QUEUE-04/06). */
+  title: z.string(),
+  addedBy: z.object({ userId: z.string(), name: z.string() }),
+  startAt: z.number().finite().min(0).optional(),
+});
+export type QueueItem = z.infer<typeof QueueItemSchema>;
+
 // ---- playback (server-authoritative, section 4.1) -------------------------
 export const PlaybackSchema = z.object({
   videoId: z.string().nullable(),
@@ -106,6 +117,10 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.history"), beforeSeq: z.number().int() }),
   z.object({ type: z.literal("typing") }),
   z.object({ type: z.literal("rename"), name: NameSchema }),
+  z.object({ type: z.literal("queue.add"), id: ChatIdSchema, videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
+  z.object({ type: z.literal("queue.remove"), itemId: ChatIdSchema }),
+  z.object({ type: z.literal("queue.move"), itemId: ChatIdSchema, beforeId: ChatIdSchema.nullable() }),
+  z.object({ type: z.literal("queue.playNow"), itemId: ChatIdSchema }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
 
@@ -123,6 +138,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
     roomName: z.string(),
     members: z.array(MemberSchema),
     playback: PlaybackSchema,
+    queue: z.array(QueueItemSchema),
     serverNow: z.number(),
     chat: z.array(ChatMessageSchema),
     hasMoreChat: z.boolean(),
@@ -131,6 +147,10 @@ export const ServerMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("playback"), playback: PlaybackSchema, serverNow: z.number() }),
   z.object({ type: z.literal("system"), text: z.string(), t: z.number() }),
   z.object({ type: z.literal("members"), members: z.array(MemberSchema) }),
+  /** Whole list, replaced on every change (QUEUE-07). */
+  z.object({ type: z.literal("queue"), queue: z.array(QueueItemSchema) }),
+  /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */
+  z.object({ type: z.literal("notice"), text: z.string() }),
   z.object({ type: z.literal("chat.msg"), message: ChatMessageSchema }),
   z.object({ type: z.literal("chat.reactions"), messageId: z.string(), reactions: z.record(z.string(), z.array(z.string())) }),
   z.object({ type: z.literal("chat.deleted"), messageId: z.string() }),

@@ -1,6 +1,6 @@
 {
   "_note": "Phase scoping for check-states: only IDs from phases <= `current` are enforced. Phase 6 must list every non-OPEN ID (verified by the script itself).",
-  "current": 3,
+  "current": 4,
   "phases": {
     "1": [
       "CONN-01",
@@ -70,6 +70,14 @@
       "UI-06",
       "MEM-03",
       "MEM-02"
+    ],
+    "4": [
+      "QUEUE-01",
+      "QUEUE-03",
+      "QUEUE-07",
+      "QUEUE-08",
+      "QUEUE-11",
+      "PB-06"
     ]
   }
 }

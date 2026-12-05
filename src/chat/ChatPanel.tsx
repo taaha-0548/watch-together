@@ -6,6 +6,7 @@ import type { RoomSession } from "../room/session";
 import { useRoom } from "../room/store";
 import { Avatar, nameColor } from "../ui/Avatar";
 import { Icon } from "../ui/icons";
+import { QueuePanel } from "../queue/QueuePanel";
 import { readLocal, writeLocal } from "../app/storage";
 import { activeTypers, chatView, replyTarget, tokenize, type ChatItem } from "./chat-state";
 
@@ -22,8 +23,9 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   const replyId = useRoom((s) => s.replyTo);
   const setStore = useRoom((s) => s.set);
   const playback = useRoom((s) => s.playback);
-  const [tab, setTab] = useState<"chat" | "people">("chat");
+  const [tab, setTab] = useState<"chat" | "queue" | "people">("chat");
   const [renaming, setRenaming] = useState(false);
+  const queueCount = useRoom((s) => s.queue.length);
   const [shortcuts, setShortcuts] = useState(() => readLocal("wt.shortcuts") !== "off");
   const [nameDraft, setNameDraft] = useState("");
   const [unread, setUnread] = useState(0);
@@ -116,7 +118,9 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
           onKeyDown={(e) => {
             if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
             e.preventDefault();
-            const next = e.key === "ArrowLeft" || e.key === "Home" ? "chat" : "people";
+            const order = ["chat", "queue", "people"] as const;
+            const at = order.indexOf(tab);
+            const next = e.key === "Home" ? order[0] : e.key === "End" ? order[2] : order[Math.min(2, Math.max(0, at + (e.key === "ArrowRight" ? 1 : -1)))]!;
             setTab(next);
             if (next === "chat") setUnread(0);
             document.getElementById(`tab-${next}`)?.focus();
@@ -141,13 +145,20 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               </span>
             )}
           </button>
+          <button role="tab" id="tab-queue" aria-controls="panel-queue" tabIndex={tab === "queue" ? 0 : -1} aria-selected={tab === "queue"} className={tabCls(tab === "queue")} onClick={() => setTab("queue")}>
+            Queue · {queueCount}
+          </button>
           <button role="tab" id="tab-people" aria-controls="panel-people" tabIndex={tab === "people" ? 0 : -1} aria-selected={tab === "people"} className={tabCls(tab === "people")} onClick={() => setTab("people")}>
             People · {members.length}
           </button>
         </div>
       </div>
 
-      {tab === "people" ? (
+      {tab === "queue" ? (
+        <div role="tabpanel" id="panel-queue" aria-labelledby="tab-queue" className="flex min-h-0 flex-1 flex-col">
+          <QueuePanel session={session} />
+        </div>
+      ) : tab === "people" ? (
         <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" className="flex min-h-0 flex-1 flex-col">
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
           {members.map((m) => (

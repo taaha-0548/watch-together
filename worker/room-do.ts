@@ -7,13 +7,16 @@ import {
   MAX_FRAME_CHARS,
   PROTOCOL_VERSION,
   PlaybackSchema,
+  QueueItemSchema,
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
   type Member,
   type Playback,
+  type QueueItem,
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
+import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
 import { sha256Hex } from "./hash";
@@ -76,6 +79,16 @@ export class RoomDO extends DurableObject<Env> {
     const raw = this.getMeta("playback");
     const parsed = raw ? PlaybackSchema.safeParse(JSON.parse(raw)) : null;
     return parsed?.success ? parsed.data : initialPlayback(Date.now());
+  }
+
+  private getQueue(): QueueItem[] {
+    const raw = this.getMeta("queue");
+    if (!raw) return [];
+    const parsed = QueueItemSchema.array().safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : [];
+  }
+  private putQueue(q: QueueItem[]) {
+    this.putMeta("queue", JSON.stringify(q));
   }
 
   /** @state ROOM-08 — a throwing write means the caller must not broadcast. */
@@ -173,6 +186,52 @@ export class RoomDO extends DurableObject<Env> {
     }
   }
 
+  /** QUEUE-01..03, 07, 08, 11. Everyone may edit the queue until Phase 4 adds the permission setting (PERM). */
+  private handleQueue(ws: WebSocket, att: Attachment, msg: Extract<ClientMsgType, { type: `queue.${string}` }>) {
+    const q = this.getQueue();
+    const by = { userId: att.userId, name: att.name };
+    let next: QueueItem[];
+    if (msg.type === "queue.add") {
+      const res = addItem(q, { id: msg.id, videoId: msg.videoId, title: msg.videoId, addedBy: by, startAt: msg.startAt });
+      if (!res.ok) {
+        send(ws, { type: "error", code: "rejected", message: res.reason });
+        return;
+      }
+      next = res.queue;
+      if (res.duplicate) send(ws, { type: "notice", text: "Already in the queue — added again" });
+    } else if (msg.type === "queue.remove") {
+      // @state QUEUE-08 — removing never touches what is playing now; only the upcoming list changes.
+      next = removeItem(q, msg.itemId);
+    } else if (msg.type === "queue.move") {
+      next = moveItem(q, msg.itemId, msg.beforeId);
+    } else {
+      const taken = takeItem(q, msg.itemId);
+      if (!taken) return; // already played or removed by someone else
+      const now = Date.now();
+      const res = reducePlayback(this.getPlayback(), { name: "load", videoId: taken.item.videoId, startAt: taken.item.startAt }, { now, by });
+      if (!res.ok) return;
+      try {
+        this.putQueue(taken.rest);
+        this.persistPlayback(res.playback);
+      } catch {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t do that. Try again.", retryable: true });
+        return;
+      }
+      this.broadcast({ type: "queue", queue: taken.rest });
+      this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
+      this.broadcast({ type: "system", text: `${att.name} played ${taken.item.title}`, t: Date.now() });
+      return;
+    }
+    if (next === q) return;
+    try {
+      this.putQueue(next);
+    } catch {
+      send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+      return;
+    }
+    this.broadcast({ type: "queue", queue: next });
+  }
+
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     if (typeof raw !== "string" || raw.length > MAX_FRAME_CHARS) {
       send(ws, { type: "error", code: "too-big", message: "Message too large" });
@@ -237,6 +296,7 @@ export class RoomDO extends DurableObject<Env> {
         roomName: this.getMeta("room_name") ?? "",
         members: this.members(),
         playback: this.getPlayback(),
+        queue: this.getQueue(),
         serverNow: Date.now(),
         chat: history.messages,
         hasMoreChat: history.hasMore,
@@ -274,17 +334,39 @@ export class RoomDO extends DurableObject<Env> {
         }
       }
       if (msg.state === "ended" && msg.videoId === pb.videoId) {
-        const next = endPlayback(pb, Date.now());
+        const now = Date.now();
+        const next = endPlayback(pb, now);
         if (next) {
+          // @state PB-06 — auto-advance: the next queued video loads and starts; with an empty queue the room stays on the end.
+          const upcoming = takeItem(this.getQueue());
+          const loaded = upcoming
+            ? reducePlayback(next, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } })
+            : null;
           try {
-            this.persistPlayback(next);
+            if (upcoming && loaded?.ok) {
+              this.putQueue(upcoming.rest);
+              this.persistPlayback(loaded.playback);
+            } else {
+              this.persistPlayback(next);
+            }
           } catch {
             return; // another member's report (or the next one) will retry
           }
-          this.broadcast({ type: "playback", playback: next, serverNow: Date.now() });
-          this.broadcast({ type: "system", text: "The video ended", t: Date.now() });
+          if (upcoming && loaded?.ok) {
+            this.broadcast({ type: "queue", queue: upcoming.rest });
+            this.broadcast({ type: "playback", playback: loaded.playback, serverNow: Date.now() });
+            this.broadcast({ type: "system", text: `Up next: ${upcoming.item.title}`, t: Date.now() });
+          } else {
+            this.broadcast({ type: "playback", playback: next, serverNow: Date.now() });
+            this.broadcast({ type: "system", text: "The video ended", t: Date.now() });
+          }
         }
       }
+      return;
+    }
+
+    if (msg.type === "queue.add" || msg.type === "queue.remove" || msg.type === "queue.move" || msg.type === "queue.playNow") {
+      this.handleQueue(ws, att, msg);
       return;
     }
 

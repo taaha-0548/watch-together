@@ -157,7 +157,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -187,6 +187,12 @@ export class RoomSession {
         break;
       case "members":
         store.set({ members: m.members });
+        break;
+      case "queue":
+        store.set({ queue: m.queue });
+        break;
+      case "notice":
+        store.set({ toast: m.text });
         break;
       case "system":
         store.addLine({ text: m.text });
@@ -223,6 +229,19 @@ export class RoomSession {
   }
   send(msg: ClientMsg) {
     this.connector.send(msg);
+  }
+  /** Queue (QUEUE-*): every action names items by id, never by position. */
+  queueAdd(videoId: string, startAt?: number) {
+    this.connector.send({ type: "queue.add", id: crypto.randomUUID(), videoId, ...(startAt !== undefined ? { startAt } : {}) });
+  }
+  queueRemove(itemId: string) {
+    this.connector.send({ type: "queue.remove", itemId });
+  }
+  queueMove(itemId: string, beforeId: string | null) {
+    this.connector.send({ type: "queue.move", itemId, beforeId });
+  }
+  queuePlayNow(itemId: string) {
+    this.connector.send({ type: "queue.playNow", itemId });
   }
   /** MEM-03: change your display name (server validates and announces). */
   rename(name: string) {
