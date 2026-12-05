@@ -12,6 +12,15 @@ export function keyboardInset(layoutHeight: number, visualHeight: number): numbe
   return lost > KEYBOARD_MIN_PX ? Math.round(lost) : 0;
 }
 
+/**
+ * @state UI-02 — in fullscreen the page does not shrink for the keyboard, so the floating chat is lifted by the part of the screen
+ * the keyboard covers (null = keyboard closed, leave it where it is).
+ */
+export function liftAboveKeyboard(layoutHeight: number, visualHeight: number): number | null {
+  const inset = keyboardInset(layoutHeight, visualHeight);
+  return inset > 0 ? inset + 8 : null;
+}
+
 /** Height of the visual viewport while the keyboard is open, else null. */
 export function useKeyboardHeight(): number | null {
   const [height, setHeight] = useState<number | null>(null);

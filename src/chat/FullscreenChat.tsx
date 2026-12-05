@@ -5,6 +5,7 @@ import type { RoomSession } from "../room/session";
 import { useRoom } from "../room/store";
 import { Icon } from "../ui/icons";
 import { readLocal, writeLocal } from "../app/storage";
+import { liftAboveKeyboard, useKeyboardHeight } from "../room/keyboard";
 
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 const SHOW_MS = 7000;
@@ -41,6 +42,8 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos>(loadPos);
+  const kbHeight = useKeyboardHeight();
+  const lift = kbHeight === null ? null : liftAboveKeyboard(window.innerHeight, kbHeight);
   const posRef = useRef(pos);
   posRef.current = pos;
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
@@ -106,7 +109,8 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
     if (composing && !justEntered) input.current?.focus(); // opening, or picking a message to reply to, puts the cursor in the box
   }, [composing, replyId]);
 
-  const visible = lines.filter((l) => now - l.at < SHOW_MS || composing);
+  // with the keyboard up there is little room: keep only the latest two
+  const visible = lines.filter((l) => now - l.at < SHOW_MS || composing).slice(lift === null ? -MAX_LINES : -2);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -118,7 +122,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
   }
 
   return (
-    <div ref={box} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} className={FLOAT_CLASS}>
+    <div ref={box} style={{ transform: `translate(${pos.x}px, ${lift === null ? pos.y : 0}px)`, ...(lift === null ? {} : { bottom: lift }) }} className={FLOAT_CLASS}>
       <div role="log" aria-live="polite" className="flex flex-col items-end gap-1">
         {visible.map((l) => (
           <button

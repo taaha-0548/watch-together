@@ -249,7 +249,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
               ref={listRef}
               role="log"
               aria-live="polite"
-              className={`h-full space-y-0.5 overflow-y-auto px-2 py-2 text-sm`}
+              className="h-full space-y-0.5 overflow-y-auto px-2 pb-2 pt-4 text-sm"
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -385,7 +385,8 @@ function Bubble(props: {
   return (
     <div
       id={`msg-${msg.id}`}
-      className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors hover:brightness-110/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
+      tabIndex={-1}
+      className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors outline-none hover:brightness-110/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
     >
       <Avatar name={msg.name} size={28} />
       <div className="min-w-0 flex-1">
@@ -454,7 +455,7 @@ function Bubble(props: {
       </div>
 
       {status === "sent" && !msg.deleted && (
-        <div className="absolute -top-3 right-2 hidden items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex">
+        <div className="absolute -top-2.5 right-2 z-10 hidden items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex">
           {QUICK.map((e) => (
             <button key={e} className={iconBtn} aria-label={`React ${e}`} onClick={() => session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""))}>
               {e}
@@ -474,7 +475,7 @@ function Bubble(props: {
         </div>
       )}
       {props.picker && (
-        <div className="absolute right-2 top-5 z-10">
+        <div className="fixed bottom-24 right-4 z-50 max-w-[calc(100vw-2rem)]">
           <Suspense fallback={null}>
             <EmojiPicker
               onPick={(e) => {
