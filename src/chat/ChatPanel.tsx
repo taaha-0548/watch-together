@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { displayNames } from "../../shared/names";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { formatTime } from "../../shared/sync-math";
@@ -36,6 +36,14 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const [unread, setUnread] = useState(0);
   const seenCount = useRef(chat.items.length);
   const [draft, setDraft] = useState("");
+  const composer = useRef<HTMLTextAreaElement>(null);
+  // the message box wraps long text and grows with it (up to about four lines), then scrolls
+  useLayoutEffect(() => {
+    const el = composer.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [draft, tab]);
   const [now, setNow] = useState(() => Date.now());
   const [picker, setPicker] = useState<"composer" | string | null>(null);
   /** The message whose reply / react toolbar is open: a tap selects it (touch screens have no hover). */
@@ -343,17 +351,26 @@ export function ChatPanel({ session }: { session: RoomSession }) {
               </div>
             )}
             <Avatar name={me} size={28} />
-            <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1 ring-1 ring-transparent focus-within:ring-white/30">
-              <input
-                className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"
+            <div className="flex min-w-0 flex-1 items-end rounded-md bg-raised pl-4 pr-1 ring-1 ring-transparent focus-within:ring-white/30">
+              <textarea
+                ref={composer}
+                rows={1}
+                className="max-h-28 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-5 outline-none placeholder:text-muted"
                 value={draft}
                 maxLength={CHAT_MAX_CHARS}
                 onChange={(e) => {
                   setDraft(e.target.value);
                   if (e.target.value) session.typing();
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault(); // Enter sends, Shift+Enter adds a line
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 aria-label="Message"
                 data-chat-input
+                enterKeyHint="send"
                 autoComplete="off"
                 placeholder="Chat with the room"
               />

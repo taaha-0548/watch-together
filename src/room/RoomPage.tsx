@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useKeyboardHeight } from "./keyboard";
 import { PreviewSchema } from "../../shared/protocol";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
@@ -317,7 +318,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       else if (action === "forward" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() + 10) });
       else if (action === "focus-chat" && fsRef.current) setComposing(true);
       else if (action === "focus-chat") {
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Message"]')?.focus());
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Message"]')?.focus());
       }
     };
     document.addEventListener("keydown", onKey);
@@ -400,7 +401,12 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
               <div className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
-                <button className={overlayBtn} onClick={() => setComposing((v) => !v)} aria-pressed={composing} aria-label="Chat" title="Chat (C or /)">
+                <button className={overlayBtn} onClick={() => {
+                    const opening = !composing;
+                    // phones only raise the keyboard fully when the box is focused inside the tap itself, so draw it and focus it right here
+                    flushSync(() => setComposing(opening));
+                    if (opening) document.querySelector<HTMLElement>("[data-chat-input]")?.focus();
+                  }} aria-pressed={composing} aria-label="Chat" title="Chat (C or /)">
                   <Icon name="chat" size={22} />
                 </button>
                 <button className={overlayBtn} onClick={() => void goFullscreen()} aria-label="Exit fullscreen" title="Exit fullscreen (F)">
