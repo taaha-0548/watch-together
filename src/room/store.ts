@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { DEFAULT_SETTINGS, type Member, type Playback, type QueueItem, type Settings } from "../../shared/protocol";
+import { DEFAULT_SETTINGS, type Member, type Playback, type QueueItem, type Settings, type VideoInfo } from "../../shared/protocol";
 import { initialChat, type ChatState } from "../chat/chat-state";
 import type { ConnState } from "./connection";
 
@@ -22,6 +22,8 @@ interface RoomStore {
   /** The current video cannot play (PLY-09); skipAt is a local Date.now() deadline. */
   /** The browser blocked autoplay (PLY-10): show the Tap to start banner. */
   autoplayBlocked: boolean;
+  /** Live/upcoming detection result for the current video (section 4.8). */
+  videoInfo: VideoInfo | null;
   /** Our own player looks like it is showing an ad (PLY-11). */
   adSuspected: boolean;
   /** Who the room is waiting for (SYNC-10); empty = not waiting. */
@@ -54,6 +56,7 @@ export const useRoom = create<RoomStore>((set) => ({
   unplayable: null,
   autoplayBlocked: false,
   adSuspected: false,
+  videoInfo: null,
   waiting: [],
   lines: [],
   chat: initialChat(),
@@ -76,6 +79,7 @@ export function chipFor(s: Pick<RoomStore, "conn" | "calibrated" | "engineSyncin
   if (s.conn.s === "reconnecting" || s.conn.s === "offline" || s.conn.s === "connecting" || s.conn.s === "handshaking") {
     return { tone: "red", label: "Disconnected — reconnecting" };
   }
+  if (s.playback?.kind === "live") return { tone: "grey", label: "Live, not synced" };
   if (s.waiting && s.waiting.length > 0) return { tone: "grey", label: `Waiting for ${s.waiting.join(", ")}` };
   if (!s.calibrated || (s.playback?.videoId && s.engineSyncing)) return { tone: "amber", label: "Syncing…" };
   return { tone: "green", label: "In sync" };

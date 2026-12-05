@@ -168,7 +168,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, isOwner: m.isOwner, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, videoInfo: m.videoInfo, isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -204,6 +204,9 @@ export class RoomSession {
         break;
       case "settings":
         store.set({ settings: m.settings });
+        break;
+      case "videoInfo":
+        store.set({ videoInfo: m.info });
         break;
       case "waiting":
         store.set({ waiting: m.names });
@@ -260,6 +263,10 @@ export class RoomSession {
   }
   private toLocalUnplayable(u: Unplayable | null) {
     return u ? { videoId: u.videoId, code: u.code, reason: u.reason, skipAt: u.skipInMs === null ? null : Date.now() + u.skipInMs } : null;
+  }
+  /** LIVE: seek this player to the live edge. */
+  jumpToLive() {
+    this.engine?.jumpToLive(useRoom.getState().videoInfo?.startedAt ?? null);
   }
   /** The room's clock, for the undo window. */
   serverNow() {

@@ -37,6 +37,14 @@ The Durable Object is declared with `new_sqlite_classes` (required on the Worker
 Only `/api/*` and `/ws/*` run the Worker first; everything else is served as static assets with
 single-page-app fallback. Rerun `npx wrangler types` after changing `wrangler.jsonc`.
 
+## Live streams (optional API key)
+
+Live detection uses the YouTube Data API. Without a key the app still works: every video is treated as a normal
+one and a small note says it could not check (LIVE-02). To turn detection on, create an API key restricted to the
+YouTube Data API v3 and store it as a secret: `npx wrangler secret put YOUTUBE_API_KEY`. For local development put
+`YOUTUBE_API_KEY=...` in a `.dev.vars` file (git-ignored). Live-DVR position sync (LIVE-04) stays off until the
+section 10.1 experiment has been run on a real DVR stream.
+
 ## Security headers
 
 `public/_headers` is served with the static app shell. Enforced from day one: `frame-ancestors 'none'`

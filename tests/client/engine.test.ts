@@ -329,3 +329,38 @@ describe("ad heuristic", () => {
     expect(h.reports.map((r) => r.state)).not.toContain("ad-suspected");
   });
 });
+
+describe("live streams", () => {
+  const livePb = () => mkPb({ kind: "live", status: "playing", posAtRef: 0 });
+
+  it("[LIVE-03] on a live stream the person's own pause is local: nothing is sent to the room", () => {
+    const h = new Harness();
+    h.loaded(livePb());
+    h.engine.noteInteraction();
+    h.player.external(YT_STATE.PAUSED);
+    h.run(1000);
+    expect(h.cmds).toEqual([]);
+  });
+
+  it("[LIVE-03] a live stream is never drift-corrected, however far apart viewers are", () => {
+    const h = new Harness();
+    h.loaded(livePb());
+    h.player.calls.length = 0;
+    h.player.time += 60; // far from where an ordinary video would be expected
+    h.run(6000);
+    expect(h.player.calls.filter((c) => c.startsWith("seek"))).toEqual([]);
+  });
+
+  it("[LIVE-07] Jump to live seeks to getDuration(), or to the time since the stream started when that is 0", () => {
+    const h = new Harness();
+    h.loaded(livePb());
+    h.player.duration = 5400;
+    h.player.calls.length = 0;
+    h.engine.jumpToLive(null);
+    expect(h.player.calls).toContain("seek:5400.0");
+    h.player.duration = 0;
+    h.player.calls.length = 0;
+    h.engine.jumpToLive(SERVER_OFFSET - 7_200_000 + 0); // started two hours before "now" on the server clock
+    expect(h.player.calls).toContain("seek:7200.0");
+  });
+});

@@ -24,3 +24,42 @@ export function parseOEmbed(json: unknown): VideoMeta | null {
   const clean = title.trim().slice(0, 200);
   return clean ? { title: clean } : null;
 }
+
+export interface VideoDetails {
+  live: "none" | "live" | "upcoming";
+  startedAt: number | null;
+  scheduledAt: number | null;
+}
+
+/** Pure: read `videos.list?part=snippet,liveStreamingDetails` (section 4.8). Null when the response has no such video. */
+export function parseVideoDetails(json: unknown): VideoDetails | null {
+  const item = (json as { items?: unknown[] } | null)?.items?.[0] as
+    | { snippet?: { liveBroadcastContent?: string }; liveStreamingDetails?: { actualStartTime?: string; scheduledStartTime?: string } }
+    | undefined;
+  if (!item?.snippet) return null;
+  const c = item.snippet.liveBroadcastContent;
+  const ms = (s?: string) => {
+    const t = s ? Date.parse(s) : NaN;
+    return Number.isFinite(t) ? t : null;
+  };
+  return {
+    live: c === "live" || c === "upcoming" ? c : "none",
+    startedAt: ms(item.liveStreamingDetails?.actualStartTime),
+    scheduledAt: ms(item.liveStreamingDetails?.scheduledStartTime),
+  };
+}
+
+/** Data API call. Null without a key or on any failure: the caller falls back to VOD behaviour (LIVE-02). Swappable in tests. */
+export const detector = {
+  async fetchDetails(videoId: string, apiKey: string | undefined): Promise<VideoDetails | null> {
+    if (!apiKey) return null;
+    try {
+      const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) return null;
+      return parseVideoDetails(await res.json());
+    } catch {
+      return null;
+    }
+  },
+};

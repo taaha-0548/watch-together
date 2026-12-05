@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -90,6 +90,17 @@ export const UnplayableSchema = z.object({
 });
 export type Unplayable = z.infer<typeof UnplayableSchema>;
 
+// ---- live detection (section 4.8 / 11.7) ---------------------------------------
+export const VideoInfoSchema = z.object({
+  videoId: z.string(),
+  /** "failed": no API key / quota / network, so we behave as for a normal video (LIVE-02). */
+  check: z.enum(["ok", "failed"]),
+  kind: z.enum(["vod", "live", "upcoming"]),
+  startedAt: z.number().nullable(),
+  scheduledAt: z.number().nullable(),
+});
+export type VideoInfo = z.infer<typeof VideoInfoSchema>;
+
 // ---- playback (server-authoritative, section 4.1) -------------------------
 export const PlaybackSchema = z.object({
   videoId: z.string().nullable(),
@@ -171,6 +182,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
     queue: z.array(QueueItemSchema),
     settings: SettingsSchema,
     unplayable: UnplayableSchema.nullable(),
+    videoInfo: VideoInfoSchema.nullable(),
     /** Names the room is waiting for (empty when not waiting). */
     waiting: z.array(z.string()),
     isOwner: z.boolean(),
@@ -187,6 +199,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings"), settings: SettingsSchema }),
   z.object({ type: z.literal("unplayable"), unplayable: UnplayableSchema.nullable() }),
   z.object({ type: z.literal("waiting"), names: z.array(z.string()) }),
+  z.object({ type: z.literal("videoInfo"), info: VideoInfoSchema.nullable() }),
   /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */
   z.object({ type: z.literal("notice"), text: z.string() }),
   z.object({ type: z.literal("chat.msg"), message: ChatMessageSchema }),

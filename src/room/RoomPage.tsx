@@ -338,6 +338,16 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 </span>
               </button>
             )}
+            {state.videoInfo?.kind === "upcoming" && state.videoInfo.videoId === state.playback?.videoId && (
+              <div className="absolute inset-0 z-10 grid place-items-center bg-black p-4 text-center text-[#e9e6df]">
+                <div className="max-w-sm">
+                  <p className="font-medium">This live stream hasn’t started yet</p>
+                  {state.videoInfo.scheduledAt && (
+                    <p className="mt-1 text-sm text-[#a8b0bb]">Scheduled for {new Date(state.videoInfo.scheduledAt).toLocaleString()}. It starts for everyone when it goes live.</p>
+                  )}
+                </div>
+              </div>
+            )}
             {state.unplayable && state.unplayable.videoId === state.playback?.videoId && (
               <ErrorCard session={session} u={state.unplayable} hasQueue={state.queue.length > 0} />
             )}
@@ -361,6 +371,23 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 Tap to start
               </button>
             </p>
+          )}
+          {state.playback?.kind === "live" && state.videoInfo?.kind === "live" && (
+            <p className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-raised p-3 text-sm">
+              <span>
+                <span className="mr-2 inline-flex items-center gap-1.5 rounded bg-danger px-1.5 py-0.5 font-mono text-xs font-medium text-white">
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-white" />
+                  LIVE
+                </span>
+                Everyone watches the same stream. Viewers may be a few seconds apart, and pause and play are only yours.
+              </span>
+              <button className="min-h-10 rounded-md border border-line px-4 font-medium hover:bg-hover" onClick={() => session.jumpToLive()}>
+                Jump to live
+              </button>
+            </p>
+          )}
+          {state.videoInfo?.check === "failed" && state.playback?.videoId === state.videoInfo.videoId && (
+            <p className="mt-2 text-xs text-muted">Couldn’t check whether this is a live stream, so it’s being treated as a normal video.</p>
           )}
           {state.adSuspected && (
             <p role="status" className="mt-3 rounded-lg border border-line bg-raised p-3 text-sm">

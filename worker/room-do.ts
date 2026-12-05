@@ -10,6 +10,7 @@ import {
   PlaybackSchema,
   QueueItemSchema,
   type Unplayable,
+  type VideoInfo,
   SettingsSchema,
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
@@ -20,7 +21,7 @@ import {
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
-import { metadata } from "./metadata";
+import { detector, metadata, type VideoDetails } from "./metadata";
 import { AUTO_SKIP_MS, describePlayerError } from "../shared/player-errors";
 import { check, type Action } from "../shared/permissions";
 import { expectedPosition, formatTime } from "../shared/sync-math";
@@ -173,7 +174,8 @@ export class RoomDO extends DurableObject<Env> {
    */
   private syncWait(now: number, exclude?: WebSocket) {
     const pb = this.getPlayback();
-    const blockers = this.getSettings().waitForEveryone ? this.blockingMembers(exclude) : [];
+    // a live stream has no shared position, so there is nothing to wait for (LIVE-03)
+    const blockers = this.getSettings().waitForEveryone && pb.kind === "vod" ? this.blockingMembers(exclude) : [];
     let cur = pb;
     let line: string | null = null;
     if (pb.videoId && pb.status === "playing" && blockers.length > 0) {
@@ -214,6 +216,60 @@ export class RoomDO extends DurableObject<Env> {
       }
     }
     return any ? { ...loaded, status: "paused", cause: "auto-wait", refServerTime: now } : loaded;
+  }
+
+  private getVideoInfo(): VideoInfo | null {
+    const raw = this.getMeta("videoinfo");
+    const info = raw ? (JSON.parse(raw) as VideoInfo) : null;
+    return info && info.videoId === this.getPlayback().videoId ? info : null;
+  }
+
+  /** A new video was loaded: forget what we knew about the old one, then find out whether this one is live. */
+  private onLoaded(videoId: string) {
+    this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'videoinfo'");
+    void this.clearDeadline("live-recheck");
+    this.broadcast({ type: "videoInfo", info: null });
+    this.ctx.waitUntil(this.detectLive(videoId));
+  }
+
+  private async detectLive(videoId: string) {
+    const details = await detector.fetchDetails(videoId, this.env.YOUTUBE_API_KEY);
+    await this.applyDetails(videoId, details);
+  }
+
+  /**
+   * @state LIVE-01 — until this runs the video is treated as a normal one (kind "vod"), so queueing and sync just work.
+   * @state LIVE-02 — no key / quota / network: stay a normal video and flag "couldn't check" (a live stream we already know is live stays live).
+   * @state LIVE-03 — live: kind "live" means no position sync; the room only shares the video itself.
+   * @state LIVE-05 — upcoming: no sync, scheduled start shown, re-checked every minute until it starts.
+   * @state LIVE-06 — a live stream that ended is looked up again; if it is now a recording the room switches to normal sync from 0:00.
+   */
+  private async applyDetails(videoId: string, d: VideoDetails | null) {
+    const pb = this.getPlayback();
+    if (pb.videoId !== videoId) return; // the room moved on while we were asking
+    const now = Date.now();
+    const info: VideoInfo = d
+      ? { videoId, check: "ok", kind: d.live === "none" ? "vod" : d.live, startedAt: d.startedAt, scheduledAt: d.scheduledAt }
+      : { videoId, check: "failed", kind: pb.kind === "live" ? "live" : "vod", startedAt: this.getVideoInfo()?.startedAt ?? null, scheduledAt: null };
+    let next = pb;
+    let line: string | null = null;
+    if (d && info.kind !== "vod" && pb.kind !== "live") {
+      next = { ...pb, kind: "live", status: "playing", refServerTime: now, cause: "load", setBy: null, seq: pb.seq + 1 };
+    } else if (d && info.kind === "vod" && pb.kind === "live") {
+      next = { ...pb, kind: "vod", status: "paused", posAtRef: 0, refServerTime: now, cause: "ended", setBy: null, duration: null, seq: pb.seq + 1 };
+      line = "The live stream ended. It now plays as a normal video from the start.";
+    }
+    try {
+      this.putMeta("videoinfo", JSON.stringify(info));
+      if (next !== pb) this.persistPlayback(next);
+    } catch {
+      return;
+    }
+    if (info.kind === "upcoming") await this.setDeadline("live-recheck", now + 60_000);
+    else await this.clearDeadline("live-recheck");
+    if (next !== pb) this.broadcast({ type: "playback", playback: next, serverNow: now });
+    this.broadcast({ type: "videoInfo", info });
+    if (line) this.broadcast({ type: "system", text: line, t: now });
   }
 
   private getQueue(): QueueItem[] {
@@ -357,6 +413,7 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       void this.clearUnplayable();
+      this.onLoaded(taken.item.videoId);
       this.broadcast({ type: "queue", queue: taken.rest });
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       this.broadcast({ type: "system", text: `${att.name} played ${taken.item.title}`, t: Date.now() });
@@ -440,6 +497,7 @@ export class RoomDO extends DurableObject<Env> {
         queue: this.getQueue(),
         settings: this.getSettings(),
         unplayable: this.unplayableView(Date.now()),
+        videoInfo: this.getVideoInfo(),
         waiting: JSON.parse(this.getMeta("waiting") ?? "[]") as string[],
         isOwner: !!isOwner,
         serverNow: Date.now(),
@@ -507,6 +565,11 @@ export class RoomDO extends DurableObject<Env> {
         this.broadcast({ type: "system", text: `Can’t play this video: ${describePlayerError(msg.code)}`, t: now });
         return;
       }
+      if (msg.state === "ended" && msg.videoId === pb.videoId && pb.kind === "live") {
+        // LIVE-06: a live stream ending is not the end of a video; find out what it became
+        this.ctx.waitUntil(this.detectLive(pb.videoId));
+        return;
+      }
       if (msg.state === "ended" && msg.videoId === pb.videoId) {
         const now = Date.now();
         const next = endPlayback(pb, now);
@@ -530,6 +593,7 @@ export class RoomDO extends DurableObject<Env> {
           if (upcoming && loaded?.ok) {
             this.broadcast({ type: "queue", queue: upcoming.rest });
             this.broadcast({ type: "playback", playback: loaded.playback, serverNow: Date.now() });
+            this.onLoaded(upcoming.item.videoId);
             this.broadcast({ type: "system", text: `Up next: ${upcoming.item.title}`, t: Date.now() });
             this.syncWait(Date.now());
           } else {
@@ -615,7 +679,10 @@ export class RoomDO extends DurableObject<Env> {
         send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
         return;
       }
-      if (msg.cmd.name === "load") void this.clearUnplayable();
+      if (msg.cmd.name === "load") {
+        void this.clearUnplayable();
+        if (res.playback.videoId !== pb.videoId) this.onLoaded(res.playback.videoId!);
+      }
       // ... then broadcast (ROOM-03).
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       if (res.system) this.broadcast({ type: "system", text: res.system, t: Date.now() });
@@ -745,6 +812,11 @@ export class RoomDO extends DurableObject<Env> {
         const stillHere = this.members().some((m) => m.userId === userId);
         if (!stillHere) this.broadcast({ type: "system", text: `${name} left`, t: now });
       }
+      if (kind === "live-recheck") {
+        this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'live-recheck'");
+        const vid = this.getPlayback().videoId;
+        if (vid) await this.detectLive(vid);
+      }
       if (kind === "skip") {
         // @state QUEUE-09 — nobody pressed Stay: move to the next queued video.
         this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'skip'");
@@ -765,6 +837,7 @@ export class RoomDO extends DurableObject<Env> {
             this.broadcast({ type: "unplayable", unplayable: null });
             this.broadcast({ type: "queue", queue: upcoming.rest });
             this.broadcast({ type: "playback", playback: res.playback, serverNow: now });
+            this.onLoaded(upcoming.item.videoId);
             this.broadcast({ type: "system", text: `Skipped to: ${upcoming.item.title}`, t: now });
             this.syncWait(now);
           }

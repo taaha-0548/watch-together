@@ -1,4 +1,5 @@
 import type { CmdBody, Playback } from "../../shared/protocol";
+import { liveEdgeSeconds } from "../../shared/live";
 import { classifyDrift, expectedPosition, nudgeRate } from "../../shared/sync-math";
 import { YT_STATE, type PlayerLike } from "./types";
 
@@ -110,6 +111,12 @@ export class SyncEngine {
     this.resync();
   }
 
+  /** "Jump to live": seek to the live edge (LIVE-07 supplies the edge when getDuration() reports 0). */
+  jumpToLive(startedAtMs: number | null) {
+    const edge = liveEdgeSeconds(this.d.player.getDuration(), startedAtMs, this.d.serverNow());
+    this.d.player.seekTo(edge ?? Number.MAX_SAFE_INTEGER);
+  }
+
   /** "Resync me": re-apply the room state, correcting anything beyond the small tolerance. */
   resync() {
     if (this.pb) this.applyPlayback(this.pb, { force: true });
@@ -126,7 +133,7 @@ export class SyncEngine {
     this.rateUnsupported = false;
     const start = this.expected(pb);
     this.armEcho(pb.status, null);
-    this.d.player.load(pb.videoId!, start, pb.status === "playing");
+    this.d.player.load(pb.videoId!, start, pb.status === "playing" || pb.kind === "live");
     this.d.report({ state: "loading", videoId: pb.videoId! });
   }
 
@@ -220,6 +227,8 @@ export class SyncEngine {
   }
 
   private emit(cmd: CmdBody) {
+    // @state LIVE-03 — on a live stream play/pause/seek are this person's own: nothing is sent to the room.
+    if (this.pb?.kind === "live") return;
     this.holdUntil = this.d.now() + HOLD_AFTER_CMD_MS;
     this.d.sendCmd(cmd);
   }
@@ -253,6 +262,7 @@ export class SyncEngine {
     const pb = this.pb;
     const p = this.d.player;
     if (!pb || !pb.videoId || this.loading) return;
+    if (pb.kind === "live") return; // LIVE-03: no position or status sync
     const st = p.getPlayerState();
 
     if (pb.status === "playing" && st !== YT_STATE.PLAYING && st !== YT_STATE.BUFFERING) {
@@ -351,7 +361,7 @@ export class SyncEngine {
    */
   private watchForAd(now: number) {
     const p = this.d.player;
-    const watching = this.pb?.status === "playing" && p.getPlayerState() === YT_STATE.PLAYING && !this.d.isHidden() && this.bufferingSince === null && !this.scrub;
+    const watching = this.pb?.status === "playing" && this.pb.kind !== "live" && p.getPlayerState() === YT_STATE.PLAYING && !this.d.isHidden() && this.bufferingSince === null && !this.scrub;
     if (!watching) {
       this.adWatch = null;
       if (this.adReported) {
@@ -376,7 +386,7 @@ export class SyncEngine {
   private checkDrift() {
     const pb = this.pb;
     const p = this.d.player;
-    if (!pb || !pb.videoId) return;
+    if (!pb || !pb.videoId || pb.kind === "live") return;
     // @state SYNC-09 — corrections are suspended while buffering, loading, scrubbing, hidden, or an ad is suspected
     // (a frozen position for 1.5 s while PLAYING: seeking an ad would move the position and hide the stall from PLY-11)
     // (and, until the clock is calibrated, because expected position would be meaningless: SYNC-01).
