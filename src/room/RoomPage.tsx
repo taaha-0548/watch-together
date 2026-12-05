@@ -236,7 +236,7 @@ function Screen({ title, body, children }: { title: string; body?: string; child
   );
 }
 
-const overlayBtn = "grid h-10 w-10 place-items-center rounded-md bg-black/65 text-white backdrop-blur-sm transition hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-signal";
+const overlayBtn = "grid h-10 w-10 place-items-center rounded-md bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-signal";
 const pill = "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-3.5 py-2 text-sm font-medium whitespace-nowrap transition hover:bg-hover disabled:opacity-40 disabled:hover:bg-raised";
 
 function RoomView({ session, roomId }: { session: RoomSession; roomId: string }) {
@@ -420,8 +420,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
             {!fsOn && (
-              // on the picture itself; shown while the pointer is over the player or a button has focus, always on touch screens
-              <div className="absolute right-3 top-14 z-10 flex flex-col gap-1.5 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover/player:opacity-100 pointer-coarse:opacity-100">
+              // on the picture itself, where YouTube keeps these: faint until the pointer is over the player or a button has focus
+              <div className="absolute bottom-2.5 right-36 z-10 flex items-center gap-1 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
                 <button className={overlayBtn} onClick={() => setTheater((v) => !v)} aria-pressed={theater} aria-label="Theater mode" title="Theater mode (T)">
                   <Icon name="theater" size={20} />
                 </button>
