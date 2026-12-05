@@ -10,6 +10,8 @@ export const BUFFER_REPORT_MS = 1500;
 export const RATE_CONFIRM_MS = 1000;
 export const USER_INTERACTION_MS = 5000;
 export const HOLD_AFTER_CMD_MS = 3000;
+/** A player that was just told to play may report a transient `paused` while it warms up. */
+export const PLAY_WARMUP_MS = 3000;
 
 export type PlayerReport = {
   state: "ready" | "loading" | "buffering" | "playing" | "ended";
@@ -115,9 +117,13 @@ export class SyncEngine {
 
   // ---- player -> engine -----------------------------------------------------
   private endedSeq = -1;
+  private prevState: number = -1;
+  private playAskedAt = -Infinity;
 
   onPlayerState(state: number) {
     const now = this.d.now();
+    const prev = this.prevState;
+    this.prevState = state;
 
     if (this.loading) {
       if (state === YT_STATE.PLAYING || state === YT_STATE.PAUSED || state === YT_STATE.CUED) {
@@ -159,6 +165,9 @@ export class SyncEngine {
     } else if (state === YT_STATE.PAUSED) {
       // @state PLY-07 — a pause while the room is playing is either a user action or SYNC-12.
       if (this.consumeEcho("paused")) return;
+      // A `paused` that did not follow real playback, right after we asked the player to play (cued, ended
+      // or buffering -> paused -> playing), is the player warming up, not the user pausing the room.
+      if (prev !== YT_STATE.PLAYING && now - this.playAskedAt < PLAY_WARMUP_MS) return;
       if (this.pb.status === "playing" && !this.scrub) this.unexpected("pause");
     }
   }
@@ -233,6 +242,7 @@ export class SyncEngine {
 
     if (pb.status === "playing" && st !== YT_STATE.PLAYING && st !== YT_STATE.BUFFERING) {
       this.armEcho("playing", null);
+      this.playAskedAt = this.d.now();
       p.play();
     } else if (pb.status === "paused" && (st === YT_STATE.PLAYING || st === YT_STATE.BUFFERING)) {
       this.armEcho("paused", null);

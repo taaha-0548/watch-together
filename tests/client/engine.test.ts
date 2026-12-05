@@ -96,6 +96,27 @@ describe("sync engine", () => {
     expect(h.cmds).toEqual([{ name: "pause" }]);
   });
 
+  it("[SYNC-07][PLY-07] pressing Play never pauses the room: a transient paused while the player warms up is ignored", () => {
+    h.loaded(mkPb({ status: "paused", seq: 1 }));
+    h.run(1000);
+    h.engine.noteInteraction(); // the user's own click on Play
+    h.engine.applyPlayback(mkPb({ status: "playing", seq: 2 })); // the room starts
+    expect(h.player.calls).toContain("play");
+    h.player.external(YT_STATE.BUFFERING);
+    h.player.external(YT_STATE.PAUSED); // YouTube blips paused before it plays
+    h.player.external(YT_STATE.PLAYING);
+    expect(h.cmds).toEqual([]);
+  });
+
+  it("[SYNC-07][PLY-07] a real pause after the video has been playing still pauses the room", () => {
+    h.loaded();
+    h.run(5000);
+    h.engine.noteInteraction();
+    h.player.external(YT_STATE.PLAYING);
+    h.player.external(YT_STATE.PAUSED);
+    expect(h.cmds).toEqual([{ name: "pause" }]);
+  });
+
   it("[SYNC-12] a pause with no recent interaction only resyncs this member, never pauses the room", () => {
     h.loaded();
     h.run(8000); // long after any interaction
