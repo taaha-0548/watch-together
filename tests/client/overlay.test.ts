@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { OVERLAY_CLASS } from "../../src/chat/overlay";
+import { FLOAT_CLASS } from "../../src/chat/overlay";
 
-describe("fullscreen chat overlay", () => {
-  it("[UI-07] is a bounded box (explicit size, anchored to a corner) and never a full-bleed layer", () => {
-    const cls = OVERLAY_CLASS.split(/\s+/);
+describe("fullscreen floating chat", () => {
+  it("[UI-07] is a small bounded box anchored to a corner and never a full-bleed layer; its wrapper lets taps through", () => {
+    const cls = FLOAT_CLASS.split(" ");
     expect(cls).toContain("absolute");
-    expect(cls.some((c) => /^h-\[/.test(c))).toBe(true);
-    expect(cls.some((c) => /^w-\[/.test(c))).toBe(true);
-    for (const banned of ["inset-0", "w-full", "h-full", "fixed", "inset-y-0", "top-0"]) expect(cls).not.toContain(banned);
+    expect(cls).toContain("pointer-events-none");
+    expect(cls.some((c) => c.startsWith("max-w-["))).toBe(true);
+    expect(cls.some((c) => /^(bottom|left)-/.test(c))).toBe(true);
+    for (const banned of ["inset-0", "w-full", "h-full", "fixed", "inset-y-0", "inset-x-0", "top-0"]) expect(cls).not.toContain(banned);
   });
 });

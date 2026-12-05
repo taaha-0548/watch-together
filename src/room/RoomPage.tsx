@@ -252,10 +252,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const roomEl = useRef<HTMLDivElement>(null);
   const wide = fsOn || theater;
   // Fullscreen: video fills the screen, chat floats over it, controls fade out when idle.
-  const [chatOpen, setChatOpen] = useState(false); // the full panel; fullscreen shows floating messages by default
   const [composing, setComposing] = useState(false);
   const fsRef = useRef(false);
-  const chatOpenRef = useRef(false);
   const [ctlShown, setCtlShown] = useState(true);
   const ctlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const poke = () => {
@@ -269,9 +267,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     return () => clearTimeout(ctlTimer.current);
   }, [fsOn]);
   const showCtl = !fsOn || ctlShown;
-  useEffect(() => {
-    chatOpenRef.current = chatOpen;
-  }, [chatOpen]);
   useEffect(() => {
     fsRef.current = fsOn;
     if (!fsOn) setComposing(false);
@@ -327,9 +322,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       if (action === "fullscreen") void goFullscreen();
       else if (action === "theater") setTheater((v) => !v);
       else if (action === "chat") {
-        if (fsRef.current && chatOpenRef.current) setChatOpen(false);
-        else if (fsRef.current) setComposing((v) => !v);
-        else setChatOpen((v) => !v);
+        if (fsRef.current) setComposing((v) => !v);
       }
       else if (action === "resync") session.resync();
       else if (action === "playpause" && st?.videoId) session.command({ name: st.status === "playing" ? "pause" : "play" });
@@ -337,7 +330,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       else if (action === "forward" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() + 10) });
       else if (action === "focus-chat" && fsRef.current) setComposing(true);
       else if (action === "focus-chat") {
-        setChatOpen(true);
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Message"]')?.focus());
       }
       poke();
@@ -589,8 +581,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           )}
         </section>
 
-        {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} onClose={() => setChatOpen(false)} />}
-        {fsOn && !chatOpen && <FullscreenChat session={session} composing={composing} onClose={() => setComposing(false)} onOpenAll={() => { setComposing(false); setChatOpen(true); }} />}
+        {!fsOn && <ChatPanel session={session} />}
+        {fsOn && <FullscreenChat session={session} composing={composing} onOpen={() => setComposing(true)} onClose={() => setComposing(false)} />}
       </main>
     </div>
   );

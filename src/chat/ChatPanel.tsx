@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { OVERLAY_CLASS } from "./overlay";
 import { displayNames } from "../../shared/names";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { formatTime } from "../../shared/sync-math";
@@ -17,7 +16,7 @@ const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-export function ChatPanel({ session, overlay = false, onClose }: { session: RoomSession; overlay?: boolean; onClose?: () => void }) {
+export function ChatPanel({ session }: { session: RoomSession }) {
   const chat = useRoom((s) => s.chat);
   const lines = useRoom((s) => s.lines);
   const members = useRoom((s) => s.members);
@@ -104,24 +103,15 @@ export function ChatPanel({ session, overlay = false, onClose }: { session: Room
   }
 
   const tabCls = (on: boolean) =>
-    `${overlay ? "min-h-8 px-2.5 text-xs" : "min-h-10 px-3 text-sm"} rounded-md py-1 font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
+    `min-h-10 px-3 text-sm rounded-md py-1 font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
     <aside
-      className={
-        overlay
-          ? OVERLAY_CLASS
-          : "flex min-h-[220px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none land:h-full land:min-h-0 land:flex-none"
-      }
+      className="flex min-h-[220px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none land:h-full land:min-h-0 land:flex-none"
       aria-label="Chat"
     >
-      <div className={`flex items-center justify-between border-b border-line ${overlay ? "justify-end px-2 py-1.5" : "px-3 py-2"}`}>
-        {overlay && onClose && (
-          <button type="button" onClick={onClose} aria-label="Close chat" title="Close chat (C)" className="mr-auto grid min-h-8 min-w-8 place-items-center rounded-md bg-raised hover:bg-hover">
-            <Icon name="close" size={16} />
-          </button>
-        )}
-        <h2 className={overlay ? "sr-only" : "font-semibold"}>Chat</h2>
+      <div className={`flex items-center justify-between border-b border-line px-3 py-2`}>
+        <h2 className="font-semibold">Chat</h2>
         <div
           className="flex gap-1"
           role="tablist"
@@ -259,7 +249,7 @@ export function ChatPanel({ session, overlay = false, onClose }: { session: Room
               ref={listRef}
               role="log"
               aria-live="polite"
-              className={`h-full space-y-0.5 overflow-y-auto px-2 py-2 ${overlay ? "text-[13px] leading-snug" : "text-sm"}`}
+              className={`h-full space-y-0.5 overflow-y-auto px-2 py-2 text-sm`}
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -345,7 +335,7 @@ export function ChatPanel({ session, overlay = false, onClose }: { session: Room
                 </Suspense>
               </div>
             )}
-            {!overlay && <Avatar name={me} size={28} />}
+            <Avatar name={me} size={28} />
             <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1 ring-1 ring-transparent focus-within:ring-white/30">
               <input
                 className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"

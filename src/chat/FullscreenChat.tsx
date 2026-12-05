@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { FLOAT_CLASS } from "./overlay";
 import { CHAT_MAX_CHARS } from "../../shared/protocol";
 import type { RoomSession } from "../room/session";
 import { useRoom } from "../room/store";
 import { Icon } from "../ui/icons";
 import { readLocal, writeLocal } from "../app/storage";
 
+const EmojiPicker = lazy(() => import("./EmojiPicker"));
 const SHOW_MS = 7000;
 /** The box closes itself after this long without typing, sending or moving it; a half-typed draft is kept. */
 const IDLE_CLOSE_MS = 8000;
@@ -26,8 +28,12 @@ type Line = { id: string; name: string; text: string; at: number };
  * Fullscreen chat: new messages float up in the lower-left corner and fade after a few seconds; a one-line box opens on
  * demand. Nothing here takes clicks except the box itself, so the picture stays clear (UI-07 spirit).
  */
-export function FullscreenChat({ session, composing, onClose, onOpenAll }: { session: RoomSession; composing: boolean; onClose: () => void; onOpenAll: () => void }) {
+export function FullscreenChat({ session, composing, onOpen, onClose }: { session: RoomSession; composing: boolean; onOpen: () => void; onClose: () => void }) {
   const items = useRoom((s) => s.chat.items);
+  const replyId = useRoom((s) => s.replyTo);
+  const setStore = useRoom((s) => s.set);
+  const [picker, setPicker] = useState(false);
+  const replyMsg = replyId ? items.find((i) => i.msg.id === replyId)?.msg : undefined;
   const [lines, setLines] = useState<Line[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [draft, setDraft] = useState("");
@@ -84,31 +90,73 @@ export function FullscreenChat({ session, composing, onClose, onOpenAll }: { ses
     if (!composing) return;
     const t = setTimeout(() => closeRef.current(), IDLE_CLOSE_MS);
     return () => clearTimeout(t);
-  }, [composing, draft, pos]);
+  }, [composing, draft, pos, picker, replyId]);
 
   useEffect(() => {
-    if (composing) input.current?.focus();
-  }, [composing]);
+    if (!composing) {
+      setPicker(false);
+      setStore({ replyTo: null });
+    }
+  }, [composing, setStore]);
+
+  useEffect(() => {
+    if (composing) input.current?.focus(); // opening, or picking a message to reply to, puts the cursor in the box
+  }, [composing, replyId]);
 
   const visible = lines.filter((l) => now - l.at < SHOW_MS || composing);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!draft.trim()) return;
-    session.sendChat(draft, null);
+    session.sendChat(draft, replyId);
+    setStore({ replyTo: null });
+    setPicker(false);
     setDraft(""); // stays open: the message appears above the box, Esc closes it
   }
 
   return (
-    <div ref={box} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} className="pointer-events-none absolute bottom-28 left-4 z-30 flex max-w-[min(26rem,70%)] flex-col items-start gap-1 text-[#f2efe8] [color-scheme:dark]">
+    <div ref={box} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} className={FLOAT_CLASS}>
       <div role="log" aria-live="polite" className="flex flex-col items-start gap-1">
         {visible.map((l) => (
-          <p key={l.id} className="max-w-full break-words rounded-md bg-black/60 px-2.5 py-1 text-sm leading-snug [text-shadow:0_1px_2px_rgba(0,0,0,.8)]">
+          <button
+            key={l.id}
+            type="button"
+            title="Reply"
+            aria-label={`Reply to ${l.name}: ${l.text}`}
+            onClick={() => {
+              setStore({ replyTo: l.id });
+              onOpen();
+            }}
+            className="pointer-events-auto max-w-full break-words rounded-md bg-black/60 px-2.5 py-1 text-left text-sm leading-snug [text-shadow:0_1px_2px_rgba(0,0,0,.8)] hover:bg-black/80"
+          >
             <b className="mr-1.5 font-semibold text-signal">{l.name}</b>
             {l.text}
-          </p>
+          </button>
         ))}
       </div>
+      {composing && replyMsg && (
+        <p className="pointer-events-auto flex w-[min(24rem,80vw)] items-center gap-2 rounded-md border-l-2 border-signal bg-black/80 px-2 py-1 text-xs">
+          <span className="min-w-0 flex-1 truncate">
+            Replying to <b>{replyMsg.name}</b>: {replyMsg.deleted ? "message deleted" : replyMsg.text}
+          </span>
+          <button type="button" aria-label="Cancel reply" onClick={() => setStore({ replyTo: null })}>
+            <Icon name="close" size={14} />
+          </button>
+        </p>
+      )}
+      {composing && picker && (
+        <div className="pointer-events-auto w-[min(24rem,80vw)] overflow-hidden rounded-lg border border-white/15 bg-black/90">
+          <Suspense fallback={<p className="p-3 text-xs text-white/70">Loading…</p>}>
+            <EmojiPicker
+              onPick={(e) => {
+                setDraft((d) => d + e);
+                input.current?.focus();
+              }}
+              onClose={() => setPicker(false)}
+            />
+          </Suspense>
+        </div>
+      )}
       {composing && (
         <form onSubmit={submit} className="pointer-events-auto mt-1 flex w-[min(24rem,80vw)] items-center gap-1 rounded-lg border border-white/15 bg-black/80 p-1 focus-within:border-white/50">
           <button
@@ -147,8 +195,8 @@ export function FullscreenChat({ session, composing, onClose, onOpenAll }: { ses
             onKeyDown={(e) => e.key === "Escape" && onClose()}
             className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-white/50"
           />
-          <button type="button" onClick={onOpenAll} className="min-h-9 rounded-md px-2 text-xs text-white/80 hover:bg-white/10" title="Show the full chat">
-            All
+          <button type="button" aria-label="Emoji" aria-pressed={picker} onClick={() => setPicker((v) => !v)} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
+            <Icon name="smile" size={18} />
           </button>
           <button type="submit" aria-label="Send" className="grid min-h-9 min-w-9 place-items-center rounded-md bg-signal text-on-signal">
             <Icon name="send" size={16} />

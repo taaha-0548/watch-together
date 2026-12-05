@@ -3,10 +3,15 @@ import { useEffect, useRef } from "react";
 /** Loaded lazily (spec 5.6): the picker web component and its dataset stay out of the main bundle. */
 export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string): void; onClose(): void }) {
   const host = useRef<HTMLDivElement>(null);
+  // callbacks are read through refs so a re-render of the parent never rebuilds (and flickers) the picker
+  const pick = useRef(onPick);
+  const close = useRef(onClose);
+  pick.current = onPick;
+  close.current = onClose;
   useEffect(() => {
     let cancelled = false;
     let picker: HTMLElement | null = null;
-    const handler = (e: Event) => onPick((e as CustomEvent<{ unicode?: string }>).detail.unicode ?? "");
+    const handler = (e: Event) => pick.current((e as CustomEvent<{ unicode?: string }>).detail.unicode ?? "");
     void import("emoji-picker-element").then(() => {
       if (cancelled || !host.current) return;
       picker = document.createElement("emoji-picker");
@@ -18,7 +23,7 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
       picker.addEventListener("emoji-click", handler);
       host.current.appendChild(picker);
     });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
@@ -26,6 +31,6 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
       picker?.remove();
       document.removeEventListener("keydown", onKey);
     };
-  }, [onPick, onClose]);
+  }, []);
   return <div ref={host} className="w-[min(20rem,calc(100vw-1.5rem))] max-w-full overflow-hidden rounded-lg shadow-lg" />;
 }
