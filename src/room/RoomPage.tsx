@@ -10,6 +10,7 @@ import { Brand } from "../ui/Logo";
 import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from "./fullscreen";
 import { RoomSession } from "./session";
 import { SettingsDialog } from "./SettingsDialog";
+import { isInteractiveTarget, shortcutFor } from "./shortcuts";
 import { ErrorCard } from "./ErrorCard";
 import { UndoSeek } from "./UndoSeek";
 import { chipFor, playerNotice, useRoom } from "./store";
@@ -319,9 +320,21 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       if (readLocal("wt.shortcuts") === "off") return; // WCAG 2.1.4: single-key shortcuts can be turned off
-      if (e.key === "f" || e.key === "F") void goFullscreen();
-      if (e.key === "t" || e.key === "T") setTheater((v) => !v);
-      if (e.key === "c" || e.key === "C") setChatOpen((v) => !v);
+      const action = shortcutFor(e.key, isInteractiveTarget(e.target));
+      if (action === null) return;
+      if (action !== "fullscreen") e.preventDefault(); // Space would scroll the page, "/" would open quick-find
+      const st = useRoom.getState().playback;
+      if (action === "fullscreen") void goFullscreen();
+      else if (action === "theater") setTheater((v) => !v);
+      else if (action === "chat") setChatOpen((v) => !v);
+      else if (action === "resync") session.resync();
+      else if (action === "playpause" && st?.videoId) session.command({ name: st.status === "playing" ? "pause" : "play" });
+      else if (action === "back" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() - 10) });
+      else if (action === "forward" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() + 10) });
+      else if (action === "focus-chat") {
+        setChatOpen(true);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Message"]')?.focus());
+      }
       poke();
     };
     document.addEventListener("keydown", onKey);
@@ -528,18 +541,19 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               <button
                 className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-signal px-5 py-2 text-sm font-semibold text-on-signal transition hover:brightness-110 disabled:opacity-40"
                 disabled={!pb?.videoId}
+                title="Play or pause (K or Space)"
                 onClick={() => session.command({ name: pb?.status === "playing" ? "pause" : "play" })}
               >
                 <Icon name={pb?.status === "playing" ? "pause" : "play"} size={18} />
                 {pb?.status === "playing" ? "Pause" : "Play"}
               </button>
-              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
+              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds (J)">
                 −10s
               </button>
-              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
+              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds (L)">
                 +10s
               </button>
-              <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is">
+              <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is (R)">
                 <Icon name="resync" size={18} /> Resync me
               </button>
               <label className={`${pill} cursor-pointer`}>

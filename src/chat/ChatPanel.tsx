@@ -244,7 +244,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               writeLocal("wt.shortcuts", e.target.checked ? "on" : "off");
             }}
           />
-          Keyboard shortcuts (F fullscreen, T theater, C chat)
+          Keyboard shortcuts (K play, J/L ±10 s, R resync, F fullscreen, T theater, C chat, / message)
         </label>
         </div>
       ) : (
