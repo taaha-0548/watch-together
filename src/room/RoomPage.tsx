@@ -254,19 +254,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   // Fullscreen: video fills the screen, chat floats over it, controls fade out when idle.
   const [composing, setComposing] = useState(false);
   const fsRef = useRef(false);
-  const [ctlShown, setCtlShown] = useState(true);
-  const ctlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const poke = () => {
-    setCtlShown(true);
-    clearTimeout(ctlTimer.current);
-    ctlTimer.current = setTimeout(() => setCtlShown(false), 3000);
-  };
-  useEffect(() => {
-    if (fsOn) poke();
-    else clearTimeout(ctlTimer.current);
-    return () => clearTimeout(ctlTimer.current);
-  }, [fsOn]);
-  const showCtl = !fsOn || ctlShown;
   useEffect(() => {
     fsRef.current = fsOn;
     setComposing(fsOn); // the chat box is open when fullscreen starts
@@ -332,7 +319,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       else if (action === "focus-chat") {
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Message"]')?.focus());
       }
-      poke();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -411,6 +397,17 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
           <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:!max-h-24" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
+            {fsOn && (
+              // a column under YouTube's sound / CC / settings icons, same look as them
+              <div className="absolute right-4 top-[4.5rem] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
+                <button className={overlayBtn} onClick={() => setComposing((v) => !v)} aria-pressed={composing} aria-label="Chat" title="Chat (C or /)">
+                  <Icon name="chat" size={22} />
+                </button>
+                <button className={overlayBtn} onClick={() => void goFullscreen()} aria-label="Exit fullscreen" title="Exit fullscreen (F)">
+                  <Icon name="fullscreenExit" size={22} />
+                </button>
+              </div>
+            )}
             {!fsOn && (
               // on the picture itself, where YouTube keeps these: faint until the pointer is over the player or a button has focus
               <div className="absolute bottom-2.5 right-36 z-10 flex items-center gap-1 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
@@ -521,20 +518,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </p>
           )}
 
-          {fsOn && (
-            // YouTube's iframe swallows mouse events, so a strip over the bottom edge wakes the controls
-            <div className="absolute inset-x-0 top-0 z-10 h-20" onMouseMove={poke} onTouchStart={poke} aria-hidden="true" />
-          )}
-          <div
-            onFocusCapture={() => fsOn && poke()}
-            onMouseMove={() => fsOn && poke()}
-            className={`flex flex-wrap items-center justify-between gap-2 ${
-              fsOn
-                ? `absolute inset-x-0 top-0 z-20 justify-center bg-gradient-to-b from-black/75 to-transparent px-5 pb-10 pt-4 text-[#e9e6df] transition-opacity duration-300 [color-scheme:dark] ${showCtl ? "opacity-100" : "pointer-events-none opacity-0"}`
-                : "mt-3"
-            }`}
-          >
-            <div className={`min-w-0 land:hidden ${fsOn ? "!hidden" : ""}`}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 ${fsOn ? "hidden" : "mt-3"}`}>
+            <div className="min-w-0 land:hidden">
               <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
               <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
                 <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
@@ -547,15 +532,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is (R)">
                 <Icon name="resync" size={18} /> Resync me
               </button>
-              {fsOn && (
-                <button className={pill} onClick={() => setComposing((v) => !v)} aria-pressed={composing} title="Write a message (C or /)">
-                  <Icon name="send" size={18} /> Chat
-                </button>
-              )}
-              {fsOn && <button className={pill} onClick={() => void goFullscreen()} title="Exit fullscreen (F)">
-                <Icon name="fullscreenExit" size={18} /> <span className="hidden xl:inline">Exit</span>
-                <span className="sr-only xl:hidden">Exit fullscreen</span>
-              </button>}
             </div>
           </div>
 
