@@ -13,7 +13,7 @@ const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-export function ChatPanel({ session }: { session: RoomSession }) {
+export function ChatPanel({ session, overlay = false }: { session: RoomSession; overlay?: boolean }) {
   const chat = useRoom((s) => s.chat);
   const lines = useRoom((s) => s.lines);
   const members = useRoom((s) => s.members);
@@ -97,7 +97,14 @@ export function ChatPanel({ session }: { session: RoomSession }) {
     `min-h-10 rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
-    <aside className="flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none" aria-label="Chat">
+    <aside
+      className={
+        overlay
+          ? "absolute bottom-4 right-4 top-4 z-30 flex w-[min(340px,82vw)] flex-col overflow-hidden rounded-lg border border-white/10 bg-bg/30 text-fg backdrop-blur-[3px] transition-colors duration-200 [color-scheme:dark] hover:bg-bg/90 focus-within:bg-bg/90"
+          : "flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none"
+      }
+      aria-label="Chat"
+    >
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
         <h2 className="font-semibold">Chat</h2>
         <div className="flex gap-1" role="tablist">

@@ -166,6 +166,21 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [theater, setTheater] = useState(false);
   const roomEl = useRef<HTMLDivElement>(null);
   const wide = fsOn || theater;
+  // Fullscreen: video fills the screen, chat floats over it, controls fade out when idle.
+  const [chatOpen, setChatOpen] = useState(true);
+  const [ctlShown, setCtlShown] = useState(true);
+  const ctlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const poke = () => {
+    setCtlShown(true);
+    clearTimeout(ctlTimer.current);
+    ctlTimer.current = setTimeout(() => setCtlShown(false), 3000);
+  };
+  useEffect(() => {
+    if (fsOn) poke();
+    else clearTimeout(ctlTimer.current);
+    return () => clearTimeout(ctlTimer.current);
+  }, [fsOn]);
+  const showCtl = !fsOn || ctlShown;
   // After a reload the page has had no click yet, so the browser may refuse to start sound: ask for one.
   const [armed, setArmed] = useState(() => !navigator.userActivation?.hasBeenActive);
   useEffect(() => {
@@ -222,6 +237,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       if (e.key === "f" || e.key === "F") void goFullscreen();
       if (e.key === "t" || e.key === "T") setTheater((v) => !v);
+      if (e.key === "c" || e.key === "C") setChatOpen((v) => !v);
+      poke();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -284,9 +301,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <div className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
-        <section className="min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1">
-          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
+      <div className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+        <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1"}>
+          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
             {needsTap && (
               <button
@@ -324,7 +341,19 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </p>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          {fsOn && (
+            // YouTube's iframe swallows mouse events, so a strip over the bottom edge wakes the controls
+            <div className="absolute inset-x-0 bottom-0 z-10 h-20" onMouseMove={poke} onTouchStart={poke} aria-hidden="true" />
+          )}
+          <div
+            onFocusCapture={() => fsOn && poke()}
+            onMouseMove={() => fsOn && poke()}
+            className={`flex flex-wrap items-center justify-between gap-2 ${
+              fsOn
+                ? `absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-5 pb-5 pt-12 text-[#e9e6df] transition-opacity duration-300 [color-scheme:dark] ${showCtl ? "opacity-100" : "pointer-events-none opacity-0"}`
+                : "mt-3"
+            }`}
+          >
             <div className="min-w-0">
               <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
               <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
@@ -369,6 +398,11 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               <button className={pill} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
                 <Icon name="theater" size={18} /> <span className="hidden xl:inline">Theater</span>
               </button>
+              {fsOn && (
+                <button className={pill} onClick={() => setChatOpen((v) => !v)} aria-pressed={chatOpen} title="Show or hide chat (C)">
+                  <Icon name="send" size={18} /> Chat
+                </button>
+              )}
               <button className={pill} onClick={() => void goFullscreen()} title="Fullscreen with chat (F)">
                 <Icon name={fsOn ? "fullscreenExit" : "fullscreen"} size={18} /> <span className="hidden xl:inline">{fsOn ? "Exit" : "Fullscreen"}</span>
                 <span className="sr-only xl:hidden">{fsOn ? "Exit fullscreen" : "Fullscreen"}</span>
@@ -391,7 +425,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           )}
         </section>
 
-        <ChatPanel session={session} />
+        {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} />}
       </div>
     </div>
   );
