@@ -14,6 +14,7 @@
   --color-fg: light-dark(#14181d, #e9e6df);
   --color-muted: light-dark(#566170, #8d96a3);
   --color-signal: #ffb000;
+  --color-focus: light-dark(#8a5300, #ffb000); /* ring: 5.5:1 on light, 10.5:1 on dark (amber itself is 1.6:1 on light) */
   --color-on-signal: #14181d;
   --color-link: light-dark(#8a5300, #ffc247);
   --color-live: light-dark(#14803c, #3ddc84);
@@ -50,7 +51,7 @@ h2 {
 
 /* Visible keyboard focus everywhere, none for mouse. */
 :focus-visible {
-  outline: 2px solid var(--color-signal);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
   border-radius: 4px;
 }

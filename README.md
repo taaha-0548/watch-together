@@ -37,6 +37,18 @@ The Durable Object is declared with `new_sqlite_classes` (required on the Worker
 Only `/api/*` and `/ws/*` run the Worker first; everything else is served as static assets with
 single-page-app fallback. Rerun `npx wrangler types` after changing `wrangler.jsonc`.
 
+## Security headers
+
+`public/_headers` is served with the static app shell. Enforced from day one: `frame-ancestors 'none'`
+(no one can embed the room), `base-uri`, `object-src`, `form-action`, `X-Content-Type-Options`,
+`X-Frame-Options` and `Referrer-Policy: strict-origin-when-cross-origin` (YouTube needs a referrer).
+
+The full Content-Security-Policy ships as **Report-Only**. After the first deploy, open the site with the
+browser console visible, play a video, open the emoji picker and send a chat message. If nothing is reported,
+rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy` (merge it into the enforced line).
+Known third parties it allows: YouTube (player script and frames) and `cdn.jsdelivr.net` (the emoji picker's
+dataset). HSTS is a Cloudflare dashboard setting (SSL/TLS, Edge Certificates), not a header in this file.
+
 ## Design notes / deviations from the brief
 
 - **Vitest integration:** the brief names `@cloudflare/vitest-pool-workers`; that package is

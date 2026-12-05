@@ -6,6 +6,7 @@ import type { RoomSession } from "../room/session";
 import { useRoom } from "../room/store";
 import { Avatar, nameColor } from "../ui/Avatar";
 import { Icon } from "../ui/icons";
+import { readLocal, writeLocal } from "../app/storage";
 import { activeTypers, chatView, replyTarget, tokenize, type ChatItem } from "./chat-state";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
@@ -23,6 +24,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   const playback = useRoom((s) => s.playback);
   const [tab, setTab] = useState<"chat" | "people">("chat");
   const [renaming, setRenaming] = useState(false);
+  const [shortcuts, setShortcuts] = useState(() => readLocal("wt.shortcuts") !== "off");
   const [nameDraft, setNameDraft] = useState("");
   const [unread, setUnread] = useState(0);
   const seenCount = useRef(chat.items.length);
@@ -107,9 +109,24 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
     >
       <div className={`flex items-center justify-between border-b border-line ${overlay ? "justify-end px-2 py-1.5" : "px-3 py-2"}`}>
         <h2 className={overlay ? "sr-only" : "font-semibold"}>Chat</h2>
-        <div className="flex gap-1" role="tablist">
+        <div
+          className="flex gap-1"
+          role="tablist"
+          aria-label="Chat and people"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+            e.preventDefault();
+            const next = e.key === "ArrowLeft" || e.key === "Home" ? "chat" : "people";
+            setTab(next);
+            if (next === "chat") setUnread(0);
+            document.getElementById(`tab-${next}`)?.focus();
+          }}
+        >
           <button
             role="tab"
+            id="tab-chat"
+            aria-controls="panel-chat"
+            tabIndex={tab === "chat" ? 0 : -1}
             aria-selected={tab === "chat"}
             className={tabCls(tab === "chat")}
             onClick={() => {
@@ -124,13 +141,14 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               </span>
             )}
           </button>
-          <button role="tab" aria-selected={tab === "people"} className={tabCls(tab === "people")} onClick={() => setTab("people")}>
+          <button role="tab" id="tab-people" aria-controls="panel-people" tabIndex={tab === "people" ? 0 : -1} aria-selected={tab === "people"} className={tabCls(tab === "people")} onClick={() => setTab("people")}>
             People · {members.length}
           </button>
         </div>
       </div>
 
       {tab === "people" ? (
+        <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" className="flex min-h-0 flex-1 flex-col">
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
           {members.map((m) => (
             <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-raised">
@@ -140,6 +158,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                   <input
                     autoFocus
                     aria-label="Your display name"
+                    autoComplete="nickname"
                     className="min-w-0 flex-1 rounded-md border border-line bg-raised px-2 py-1.5 text-base outline-none focus:border-signal"
                     value={nameDraft}
                     maxLength={32}
@@ -174,8 +193,20 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
             </li>
           ))}
         </ul>
+        <label className="flex min-h-10 items-center gap-2 border-t border-line px-3 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={shortcuts}
+            onChange={(e) => {
+              setShortcuts(e.target.checked);
+              writeLocal("wt.shortcuts", e.target.checked ? "on" : "off");
+            }}
+          />
+          Keyboard shortcuts (F fullscreen, T theater, C chat)
+        </label>
+        </div>
       ) : (
-        <>
+        <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
             <div
               ref={listRef}
@@ -242,7 +273,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
             )}
           </div>
 
-          <p className="h-5 px-3 text-xs text-muted" aria-live="polite">
+          <p className="h-5 px-3 text-xs text-muted">
             {typers.length === 1 && `${typers[0]} is typing…`}
             {typers.length === 2 && `${typers[0]} and ${typers[1]} are typing…`}
             {typers.length > 2 && "Several people are typing…"}
@@ -278,6 +309,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                   if (e.target.value) session.typing();
                 }}
                 aria-label="Message"
+                autoComplete="off"
                 placeholder="Chat with the room"
               />
               <button type="button" className="grid h-10 w-10 place-items-center rounded-md hover:bg-hover" aria-label="Emoji" onClick={() => setPicker(picker === "composer" ? null : "composer")}>
@@ -288,7 +320,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               <Icon name="send" size={18} />
             </button>
           </form>
-        </>
+        </div>
       )}
     </aside>
   );

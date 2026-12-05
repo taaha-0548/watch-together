@@ -1,6 +1,7 @@
 import { YT_STATE, type PlayerLike } from "../sync/types";
 
 interface YTPlayerRaw {
+  getIframe(): HTMLIFrameElement;
   loadVideoById(o: { videoId: string; startSeconds: number }): void;
   cueVideoById(o: { videoId: string; startSeconds: number }): void;
   playVideo(): void;
@@ -79,6 +80,7 @@ export function createYouTubePlayer(el: HTMLElement, ev: PlayerEvents): Promise<
       },
       events: {
         onReady: () => {
+          raw.getIframe().setAttribute("title", "YouTube video player");
           resolve({
             load: (videoId, startSeconds, autoplay) =>
               autoplay ? raw.loadVideoById({ videoId, startSeconds }) : raw.cueVideoById({ videoId, startSeconds }),

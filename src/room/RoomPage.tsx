@@ -112,6 +112,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
             <Avatar name={name || "?"} size={40} />
             <input
               id="display-name"
+              autoComplete="nickname"
               className="min-w-0 flex-1 rounded-md border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
               value={name}
               maxLength={32}
@@ -236,6 +237,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      if (readLocal("wt.shortcuts") === "off") return; // WCAG 2.1.4: single-key shortcuts can be turned off
       if (e.key === "f" || e.key === "F") void goFullscreen();
       if (e.key === "t" || e.key === "T") setTheater((v) => !v);
       if (e.key === "c" || e.key === "C") setChatOpen((v) => !v);
@@ -278,6 +280,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             className="min-w-0 flex-1 min-h-10 rounded-l-md border border-line bg-bg px-4 py-2 text-sm outline-none focus:border-link"
             placeholder="Paste a YouTube link to play it for everyone"
             aria-label="YouTube link"
+            autoComplete="off"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
@@ -302,7 +305,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <div className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+      <main className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
         <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
           <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
@@ -417,7 +420,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </p>
           )}
           {state.toast && (
-            <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
+            <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
               {state.toast}
               <button aria-label="Dismiss" onClick={() => state.set({ toast: null })}>
                 <Icon name="close" size={16} />
@@ -427,7 +430,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </section>
 
         {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} />}
-      </div>
+      </main>
     </div>
   );
 }

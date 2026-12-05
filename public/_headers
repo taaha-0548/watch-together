@@ -1,0 +1,9 @@
+# Security headers for the static app shell (Workers Static Assets reads this file).
+# Enforced now: the rules that cannot break the app. The full CSP is Report-Only until it has been
+# checked in a browser console on the deployed site (see README "Security headers"), then promote it.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' data: https://i.ytimg.com https://*.ytimg.com https://yt3.ggpht.com; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'

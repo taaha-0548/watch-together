@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { parseRoute } from "./route";
 import { Home } from "./Home";
 import { RoomPage } from "../room/RoomPage";
@@ -5,6 +6,9 @@ import { Brand } from "../ui/Logo";
 
 export function App() {
   const route = parseRoute(location.pathname);
+  useEffect(() => {
+    if (route.kind === "invalid-room") document.title = "Invalid room link · Watch Together";
+  }, [route.kind]);
   if (route.kind === "room") return <RoomPage roomId={route.roomId} />;
   if (route.kind === "invalid-room") {
     return (
