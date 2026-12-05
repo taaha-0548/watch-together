@@ -60,7 +60,7 @@ h2 {
 
 /* Visible keyboard focus everywhere, none for mouse. */
 /* Chat text boxes show focus on their wrapper (a soft neutral ring) instead of the yellow outline; the caret marks the field. */
-input[data-chat-input]:focus-visible {
+[data-chat-input]:focus-visible {
   outline: none;
 }
 :focus-visible {

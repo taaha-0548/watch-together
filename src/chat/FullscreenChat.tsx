@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FLOAT_CLASS } from "./overlay";
 import { CHAT_MAX_CHARS } from "../../shared/protocol";
 import type { RoomSession } from "../room/session";
@@ -39,7 +39,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
   const [now, setNow] = useState(() => Date.now());
   const [draft, setDraft] = useState("");
   const seen = useRef<Set<string> | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos>(loadPos);
   const kbHeight = useKeyboardHeight();
@@ -101,6 +101,14 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
       setStore({ replyTo: null });
     }
   }, [composing, setStore]);
+
+  // the box wraps long messages and grows with them (up to about four lines), then scrolls
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 104)}px`;
+  }, [draft, composing]);
 
   const mountedAt = useRef(Date.now());
   useEffect(() => {
@@ -172,7 +180,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
         </div>
       )}
       {composing && (
-        <form onSubmit={submit} className="pointer-events-auto mt-1 flex w-[min(24rem,80vw)] items-center gap-1 rounded-lg border border-white/15 bg-black/80 p-1 focus-within:border-white/50">
+        <form onSubmit={submit} className="pointer-events-auto mt-1 flex w-[min(24rem,80vw)] items-end gap-1 rounded-lg border border-white/15 bg-black/80 p-1 focus-within:border-white/50">
           <button
             type="button"
             aria-label="Move chat (drag, or use the arrow keys)"
@@ -197,17 +205,25 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
           >
             <Icon name="grip" size={16} />
           </button>
-          <input
+          <textarea
             ref={input}
+            rows={1}
             aria-label="Message"
             data-chat-input
             value={draft}
             maxLength={CHAT_MAX_CHARS}
             autoComplete="off"
+            enterKeyHint="send"
             placeholder="Message the room"
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && onClose()}
-            className="min-h-9 min-w-0 flex-1 bg-transparent px-2 text-sm pointer-coarse:text-base outline-none placeholder:text-white/50"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") onClose();
+              else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault(); // Enter sends, Shift+Enter adds a line
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            className="max-h-[6.5rem] min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-5 pointer-coarse:text-base outline-none placeholder:text-white/50"
           />
           <button type="button" aria-label="Emoji" aria-pressed={picker} onClick={() => setPicker((v) => !v)} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
             <Icon name="smile" size={18} />
