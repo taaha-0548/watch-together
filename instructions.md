@@ -428,7 +428,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | PB-03 | seek | `cmd seek{pos}` | `0 ≤ pos ≤ duration` (VOD); previous pos saved for Undo; status unchanged | Broadcast |
 | PB-04 | load | `cmd load{videoId}` / queue advance | Status `paused` until all ready if Wait-for-everyone, else `playing` from start pos | Broadcast |
 | PB-05 | rate | `cmd rate{r}` (permitted) | Rate is **room-wide** (decided, OPEN-06): `posAtRef` rebased at now, `rate` updated, `seq++`; drift nudges always return to the room rate | Broadcast |
-| PB-06 | ended | First `ended` report for current `seq`, or computed pos ≥ duration | Idempotent: duplicate `ended` reports ignored | Auto-advance on → PB-04; off or queue empty → **OPEN-05** |
+| PB-06 | ended | First `ended` report for current `seq`, or computed pos ≥ duration | Idempotent: duplicate `ended` reports ignored | Auto-advance on → PB-04; off or queue empty → stay on the ended video, paused at its end, with a "Paste a link to keep watching" prompt; nothing auto-restarts (decided, OPEN-05) |
 | PB-07 | auto-wait pause | Any member `buffering`/`loading`/`ad-suspected` > 1.5 s and setting on | `cause: 'auto-wait'`; who is being waited for is broadcast | All ready → PB-08 |
 | PB-08 | auto-wait resume | All non-excluded members ready, or a permitted `cmd play{force:true}` | Resumes only if the pause was `auto-wait` (never overrides a manual pause); force-play logs "X skipped the wait" | Broadcast |
 | PB-09 | undo seek | `cmd undoSeek` within 10 s | Only valid if no other playback change happened since that seek; otherwise rejected with reason | Broadcast or error |
@@ -452,12 +452,12 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 |---|---|---|---|---|
 | QUEUE-01 | Empty | No items | Empty-state with paste box | — |
 | QUEUE-02 | Invalid URL | Unparseable input | Inline error, nothing added | — |
-| QUEUE-03 | Duplicate add | Same `videoId` already queued | **OPEN-08** | — |
+| QUEUE-03 | Duplicate add | Same `videoId` already queued | Allowed: every add is its own item (own id); the adder sees a toast "Already in the queue — added again" (decided, OPEN-08) | — |
 | QUEUE-04 | Metadata loading | Item added | Item shown with skeleton; playable before metadata arrives | → QUEUE-05/06 |
 | QUEUE-05 | Metadata ok | API/oEmbed success | Title/thumbnail/duration/live flag stored | — |
 | QUEUE-06 | Metadata failed | Both sources fail | Item kept with videoId as title | — |
 | QUEUE-07 | Concurrent reorder | Two moves at once | Server applies in arrival order using item IDs (not indexes); clients replace whole list from broadcast | — |
-| QUEUE-08 | Remove currently playing | Remove on active item | **OPEN-05** | — |
+| QUEUE-08 | Remove currently playing | Remove on active item | The item leaves the list but the current video keeps playing to its end (now-playing is separate from upcoming, as in Spotify); then the room advances as normal (decided, OPEN-05) | — |
 | QUEUE-09 | Unplayable item | PLY-09 for current item | Marked unplayable; auto-skip after 5 s unless someone presses "Stay" | → PB-04 next |
 | QUEUE-10 | Vote tie | Vote mode, equal votes | Earliest-added wins (deterministic) | — |
 | QUEUE-11 | Queue limit | > 200 items | Rejected with message | — |
@@ -486,9 +486,9 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | PERM-02 | Denied | Check fails | PB-12 | — |
 | PERM-03 | Permission revoked mid-flight | Settings change arrives before a member's command | Server checks at processing time (Durable Object processes messages one at a time) | Denied |
 | PERM-04 | Owner transfer | Owner action | Exactly one owner at all times | — |
-| PERM-05 | Owner absent | Owner disconnected | **OPEN-09** | — |
+| PERM-05 | Owner absent | Owner disconnected | The owner stays the owner while absent (exactly one owner, PERM-04). After 10 min absent the longest-present member sees "Claim ownership"; no silent auto-transfer. If the owner returns before anyone claims, nothing changes (decided, OPEN-09) | — |
 | PERM-06 | Owner token lost | Owner cleared storage / new device | Can't recover ownership except via PERM-05 rule | — |
-| PERM-07 | Passcode changed | Owner action | **OPEN-10** (existing members kept or kicked?) | — |
+| PERM-07 | Passcode changed | Owner action | Members connected at the moment of the change stay connected, and their `clientId`s are grandfathered so a dropped connection can rejoin; everyone else needs the new passcode. Removing someone is the separate Kick action (decided, OPEN-10) | — |
 
 ### 11.11 UI / viewport
 | ID | State | Trigger | Invariant | Terminal outcome |
@@ -531,12 +531,12 @@ Check each against official docs or a quick experiment and record the result in 
 | ~~OPEN-02~~ | **Decided:** delete own; owner can delete any; no editing (CHAT-10). |
 | ~~OPEN-03~~ | **Decided:** hidden tabs don't block; permitted members can force-play (MEM-05, SYNC-10, PB-08). |
 | ~~OPEN-04~~ | **Decided:** resync that member only; user-interaction pauses still broadcast (SYNC-12). |
-| OPEN-05 | When the queue runs out or the playing item is removed: stop on the ended video, show an empty state, or keep playing to the end before switching? |
+| ~~OPEN-05~~ | **Decided:** queue exhausted => stay on the ended video (paused at end, prompt to add more); removing the playing item => it keeps playing to its end, then the room advances (PB-06, QUEUE-08). |
 | ~~OPEN-06~~ | **Decided:** room-wide (PB-05). |
 | ~~OPEN-07~~ | **Decided:** one presence per `clientId` (per browser profile); newest tab wins, older tab is told "Use here" (CONN-13). Different devices = different members. |
-| OPEN-08 | Allow the same video to be queued twice? |
-| OPEN-09 | Owner disconnected: auto-transfer after N minutes to the longest-present member, or no transfer? |
-| OPEN-10 | Owner changes the passcode: keep current members connected or require them to re-enter it? |
+| ~~OPEN-08~~ | **Decided:** duplicates allowed, with a toast to the adder (QUEUE-03). |
+| ~~OPEN-09~~ | **Decided:** no auto-transfer; after 10 min a "Claim ownership" button appears for the longest-present member (PERM-05). |
+| ~~OPEN-10~~ | **Decided:** current members stay (and may rejoin after a drop); new joiners need the new passcode (PERM-07). |
 
 ---
 
