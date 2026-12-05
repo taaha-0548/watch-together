@@ -269,7 +269,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const showCtl = !fsOn || ctlShown;
   useEffect(() => {
     fsRef.current = fsOn;
-    if (!fsOn) setComposing(false);
+    setComposing(fsOn); // the chat box is open when fullscreen starts
   }, [fsOn]);
   // After a reload the page has had no click yet, so the browser may refuse to start sound: ask for one.
   const [armed, setArmed] = useState(() => !navigator.userActivation?.hasBeenActive);

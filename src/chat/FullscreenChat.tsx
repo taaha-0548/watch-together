@@ -99,8 +99,11 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
     }
   }, [composing, setStore]);
 
+  const mountedAt = useRef(Date.now());
   useEffect(() => {
-    if (composing) input.current?.focus(); // opening, or picking a message to reply to, puts the cursor in the box
+    // entering fullscreen opens the box without taking the keyboard (Space, F, J, L keep working); opening it later does focus it
+    const justEntered = Date.now() - mountedAt.current < 600;
+    if (composing && !justEntered) input.current?.focus(); // opening, or picking a message to reply to, puts the cursor in the box
   }, [composing, replyId]);
 
   const visible = lines.filter((l) => now - l.at < SHOW_MS || composing);
@@ -202,6 +205,9 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
           />
           <button type="button" aria-label="Emoji" aria-pressed={picker} onClick={() => setPicker((v) => !v)} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
             <Icon name="smile" size={18} />
+          </button>
+          <button type="button" aria-label="Close chat box" title="Close (Esc)" onClick={onClose} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
+            <Icon name="close" size={16} />
           </button>
           <button type="submit" aria-label="Send" className="grid min-h-9 min-w-9 place-items-center rounded-md bg-signal text-on-signal">
             <Icon name="send" size={16} />
