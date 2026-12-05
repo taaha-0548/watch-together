@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { DEFAULT_SETTINGS, type RoomFlags, type Member, type Playback, type QueueItem, type Settings, type VideoInfo } from "../../shared/protocol";
+import { DEFAULT_SETTINGS, type OwnerState, type RoomFlags, type Member, type Playback, type QueueItem, type Settings, type VideoInfo } from "../../shared/protocol";
 import { initialChat, type ChatState } from "../chat/chat-state";
 import type { ConnState } from "./connection";
 
@@ -22,6 +22,8 @@ interface RoomStore {
   /** The current video cannot play (PLY-09); skipAt is a local Date.now() deadline. */
   /** The browser blocked autoplay (PLY-10): show the Tap to start banner. */
   autoplayBlocked: boolean;
+  /** Who owns the room now, and who may claim it after 10 minutes away (PERM-05). */
+  owner: OwnerState;
   /** Passcode set / room locked (owner dialog). */
   room: RoomFlags;
   /** Live/upcoming detection result for the current video (section 4.8). */
@@ -60,6 +62,7 @@ export const useRoom = create<RoomStore>((set) => ({
   adSuspected: false,
   videoInfo: null,
   room: { locked: false, passcode: false },
+  owner: { userId: null, claimUserId: null },
   waiting: [],
   lines: [],
   chat: initialChat(),

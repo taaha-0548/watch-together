@@ -104,7 +104,11 @@
       "CONN-09",
       "CONN-10",
       "ROOM-06",
-      "PERM-07"
+      "PERM-07",
+      "PERM-04",
+      "PERM-05",
+      "PERM-06",
+      "QUEUE-10"
     ]
   }
 }

@@ -40,6 +40,13 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
               <option value="owner">Only me (the owner)</option>
             </select>
           </label>
+          <label className="block text-sm">
+            <span className="text-muted">How the queue picks what plays next</span>
+            <select className={`${sel} mt-1`} value={settings.queueMode} onChange={(e) => session.updateSettings({ queueMode: e.target.value as "manual" | "vote" })}>
+              <option value="manual">In the order added</option>
+              <option value="vote">Most votes first</option>
+            </select>
+          </label>
           <label className="flex min-h-10 items-center gap-3 text-sm">
             <input type="checkbox" checked={settings.waitForEveryone} onChange={(e) => session.updateSettings({ waitForEveryone: e.target.checked })} />
             Pause for everyone while someone is loading or buffering

@@ -170,7 +170,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, videoInfo: m.videoInfo, room: m.room, isOwner: m.isOwner, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), waiting: m.waiting, videoInfo: m.videoInfo, room: m.room, owner: m.owner, isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -206,6 +206,18 @@ export class RoomSession {
         break;
       case "settings":
         store.set({ settings: m.settings });
+        break;
+      case "owner": {
+        const mine = store.userId !== null && m.owner.userId === store.userId;
+        store.set({ owner: m.owner, isOwner: m.owner.userId === null ? store.isOwner : mine });
+        // someone else owns the room now: our old token no longer works, so forget it
+        if (m.owner.userId !== null && !mine) writeLocal(`wt.owner.${this.roomId}`, "");
+        break;
+      }
+      case "ownerToken":
+        // PERM-04: we were made the owner (or claimed it): keep the new token so a refresh stays the owner
+        writeLocal(`wt.owner.${this.roomId}`, m.token);
+        store.set({ isOwner: true });
         break;
       case "roomFlags":
         store.set({ room: m.room });
@@ -379,6 +391,15 @@ export class RoomSession {
   retryWithPasscode(passcode: string) {
     writeLocal(`wt.pass.${this.roomId}`, passcode);
     this.connector.start();
+  }
+  transferOwnership(userId: string) {
+    this.connector.send({ type: "owner.transfer", userId });
+  }
+  claimOwnership() {
+    this.connector.send({ type: "owner.claim" });
+  }
+  queueVote(itemId: string, on: boolean) {
+    this.connector.send({ type: "queue.vote", itemId, on });
   }
   setPasscode(passcode: string | null) {
     this.connector.send({ type: "room.setPasscode", passcode });

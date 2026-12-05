@@ -19,6 +19,30 @@ export function addItem(queue: QueueItem[], item: QueueItem): QueueResult {
   return { ok: true, queue: [...queue, item], duplicate };
 }
 
+/**
+ * What plays next. Manual: the first item. Vote: the most votes; equal votes go to whichever was added first.
+ * @state QUEUE-10 — a tie is decided by position in the added order, so it is the same for everyone and every time.
+ */
+export function nextIndex(queue: QueueItem[], mode: "manual" | "vote"): number {
+  if (queue.length === 0 || mode === "manual") return queue.length ? 0 : -1;
+  let best = 0;
+  for (let i = 1; i < queue.length; i++) if (queue[i]!.votes.length > queue[best]!.votes.length) best = i;
+  return best;
+}
+
+/** The order people see: manual as added; vote mode by votes (stable, so ties keep the added order). */
+export function orderedQueue(queue: QueueItem[], mode: "manual" | "vote"): QueueItem[] {
+  if (mode === "manual") return queue;
+  return queue.map((item, i) => ({ item, i })).sort((a, b) => b.item.votes.length - a.item.votes.length || a.i - b.i).map((x) => x.item);
+}
+
+/** Add or remove one person's vote (one vote per person per item). Unknown items change nothing. */
+export function setVote(queue: QueueItem[], itemId: string, userId: string, on: boolean): QueueItem[] {
+  const item = queue.find((q) => q.id === itemId);
+  if (!item || item.votes.includes(userId) === on) return queue;
+  return queue.map((q) => (q.id === itemId ? { ...q, votes: on ? [...q.votes, userId] : q.votes.filter((v) => v !== userId) } : q));
+}
+
 export function removeItem(queue: QueueItem[], id: string): QueueItem[] {
   return queue.filter((q) => q.id !== id);
 }
@@ -37,7 +61,13 @@ export function moveItem(queue: QueueItem[], id: string, beforeId: string | null
   return [...rest.slice(0, at), item, ...rest.slice(at)];
 }
 
-/** First item and the rest, for auto-advance (PB-06 → PB-04) and "Play now". */
+/** The item that plays next under the room's queue mode, and the rest (auto-advance, PB-06). */
+export function takeNext(queue: QueueItem[], mode: "manual" | "vote"): { item: QueueItem; rest: QueueItem[] } | null {
+  const at = nextIndex(queue, mode);
+  return at < 0 ? null : takeItem(queue, queue[at]!.id);
+}
+
+/** A specific item ("Play now"), or the first, and the rest. */
 export function takeItem(queue: QueueItem[], id?: string): { item: QueueItem; rest: QueueItem[] } | null {
   const item = id ? queue.find((q) => q.id === id) : queue[0];
   if (!item) return null;

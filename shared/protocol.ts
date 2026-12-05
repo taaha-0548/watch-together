@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -71,6 +71,8 @@ export const QueueItemSchema = z.object({
   title: z.string(),
   addedBy: z.object({ userId: z.string(), name: z.string() }),
   startAt: z.number().finite().min(0).optional(),
+  /** userIds who voted for it (vote mode, QUEUE-10). */
+  votes: z.array(z.string()).default([]),
 });
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
@@ -82,11 +84,13 @@ export const SettingsSchema = z.object({
   queueAdd: z.enum(["everyone", "owner"]),
   /** Load the next queued video when one ends (PB-06). */
   autoAdvance: z.boolean(),
+  /** Manual: played in the order added. Vote: the most-voted item plays next, ties go to the earliest added (QUEUE-10). */
+  queueMode: z.enum(["manual", "vote"]),
   /** Pause the room while anyone is loading or buffering (section 4.6). */
   waitForEveryone: z.boolean(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
-export const DEFAULT_SETTINGS: Settings = { control: "everyone", queueAdd: "everyone", autoAdvance: true, waitForEveryone: true };
+export const DEFAULT_SETTINGS: Settings = { control: "everyone", queueAdd: "everyone", autoAdvance: true, queueMode: "manual", waitForEveryone: true };
 
 // ---- unplayable current video (PLY-09 / QUEUE-09) -----------------------------
 export const UnplayableSchema = z.object({
@@ -97,6 +101,15 @@ export const UnplayableSchema = z.object({
   skipInMs: z.number().nullable(),
 });
 export type Unplayable = z.infer<typeof UnplayableSchema>;
+
+// ---- ownership (PERM-04..06) -------------------------------------------------
+export const OwnerStateSchema = z.object({
+  /** The connected owner; null while the owner is away. */
+  userId: z.string().nullable(),
+  /** After 10 minutes of the owner being away: the one member who may claim ownership. */
+  claimUserId: z.string().nullable(),
+});
+export type OwnerState = z.infer<typeof OwnerStateSchema>;
 
 // ---- access (passcode, lock) ----------------------------------------------------
 export const RoomFlagsSchema = z.object({ locked: z.boolean(), passcode: z.boolean() });
@@ -173,6 +186,9 @@ export const ClientMsg = z.discriminatedUnion("type", [
   /** Owner: set (string) or remove (null) the room passcode (PERM-07). */
   z.object({ type: z.literal("room.setPasscode"), passcode: PasscodeSchema.nullable() }),
   z.object({ type: z.literal("room.lock"), locked: z.boolean() }),
+  z.object({ type: z.literal("owner.transfer"), userId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("owner.claim") }),
+  z.object({ type: z.literal("queue.vote"), itemId: ChatIdSchema, on: z.boolean() }),
   z.object({ type: z.literal("kick"), userId: z.string().min(1).max(64) }),
   z.object({ type: z.literal("settings.update"), settings: SettingsSchema.partial() }),
   z.object({ type: z.literal("queue.add"), id: ChatIdSchema, videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
@@ -201,6 +217,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
     unplayable: UnplayableSchema.nullable(),
     videoInfo: VideoInfoSchema.nullable(),
     room: RoomFlagsSchema,
+    owner: OwnerStateSchema,
     /** Names the room is waiting for (empty when not waiting). */
     waiting: z.array(z.string()),
     isOwner: z.boolean(),
@@ -217,6 +234,9 @@ export const ServerMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings"), settings: SettingsSchema }),
   z.object({ type: z.literal("unplayable"), unplayable: UnplayableSchema.nullable() }),
   z.object({ type: z.literal("roomFlags"), room: RoomFlagsSchema }),
+  z.object({ type: z.literal("owner"), owner: OwnerStateSchema }),
+  /** Sent only to the new owner: store it, it replaces the old one (which stops working). */
+  z.object({ type: z.literal("ownerToken"), token: z.string() }),
   z.object({ type: z.literal("waiting"), names: z.array(z.string()) }),
   z.object({ type: z.literal("videoInfo"), info: VideoInfoSchema.nullable() }),
   /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */

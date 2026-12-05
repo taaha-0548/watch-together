@@ -1,10 +1,13 @@
+import { orderedQueue } from "../../shared/queue";
 import { useRoom } from "../room/store";
 import type { RoomSession } from "../room/session";
 import { Icon } from "../ui/icons";
 
 /** Upcoming videos. Reorder with the arrow buttons (keyboard-friendly); everything is by item id (QUEUE-07). */
 export function QueuePanel({ session }: { session: RoomSession }) {
-  const queue = useRoom((s) => s.queue);
+  const mode = useRoom((s) => s.settings.queueMode);
+  const userId = useRoom((s) => s.userId);
+  const queue = orderedQueue(useRoom((s) => s.queue), mode);
   const btn = "grid h-9 w-9 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
   // @state QUEUE-01 — empty queue shows how to fill it
   if (queue.length === 0) {
@@ -31,6 +34,17 @@ export function QueuePanel({ session }: { session: RoomSession }) {
             <p className="truncate text-sm">{item.title}</p>
             <p className="truncate text-xs text-muted">Added by {item.addedBy.name}</p>
           </div>
+          {mode === "vote" && (
+            <button
+              className={`${btn} w-auto min-w-9 px-2 text-sm ${userId && item.votes.includes(userId) ? "bg-raised text-fg" : ""}`}
+              aria-pressed={!!userId && item.votes.includes(userId)}
+              aria-label={`Vote for ${item.title}, ${item.votes.length} so far`}
+              title="Vote for this"
+              onClick={() => userId && session.queueVote(item.id, !item.votes.includes(userId))}
+            >
+              <span aria-hidden>▲</span> {item.votes.length}
+            </button>
+          )}
           <button className={btn} aria-label={`Play ${item.title} now`} title="Play now" onClick={() => session.queuePlayNow(item.id)}>
             <Icon name="play" size={16} />
           </button>
@@ -38,6 +52,7 @@ export function QueuePanel({ session }: { session: RoomSession }) {
             className={btn}
             aria-label={`Move ${item.title} up`}
             title="Move up"
+            hidden={mode === "vote"}
             disabled={i === 0}
             onClick={() => session.queueMove(item.id, queue[i - 1]!.id)}
           >
@@ -47,6 +62,7 @@ export function QueuePanel({ session }: { session: RoomSession }) {
             className={btn}
             aria-label={`Move ${item.title} down`}
             title="Move down"
+            hidden={mode === "vote"}
             disabled={i === queue.length - 1}
             onClick={() => session.queueMove(item.id, queue[i + 2]?.id ?? null)}
           >

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { metadata } from "../../worker/metadata";
-import { QUEUE_LIMIT, addItem, moveItem, removeItem, takeItem } from "../../shared/queue";
+import { QUEUE_LIMIT, addItem, moveItem, nextIndex, orderedQueue, removeItem, setVote, takeItem } from "../../shared/queue";
 import type { QueueItem } from "../../shared/protocol";
 import { createRoom, join, sleep } from "./helpers";
 
 const A = "aaaaaaaaaaa", B = "bbbbbbbbbbb", C = "ccccccccccc";
 const by = { userId: "u", name: "Sam" };
-const item = (id: string, videoId = A): QueueItem => ({ id, videoId, title: videoId, addedBy: by });
+const item = (id: string, videoId = A): QueueItem => ({ id, videoId, title: videoId, addedBy: by, votes: [] });
 const ids = (q: QueueItem[]) => q.map((i) => i.id);
 
 describe("queue (pure)", () => {
@@ -108,5 +108,25 @@ describe("queue (room)", () => {
     expect((await a.nextOf("queue")).queue).toEqual([]);
     const pb = await a.nextOf("playback");
     expect(pb.playback).toMatchObject({ videoId: C, status: "playing" });
+  });
+});
+
+describe("queue ordering (pure)", () => {
+  const voted = (id: string, votes: string[]): QueueItem => ({ ...item(id, id.slice(-1).repeat(11)), votes });
+  it("[QUEUE-10] vote mode picks the most votes; a tie goes to the earliest added; manual ignores votes", () => {
+    const q = [voted("item-aaaa", ["u1"]), voted("item-bbbb", ["u1", "u2"]), voted("item-cccc", ["u1", "u2"])];
+    expect(nextIndex(q, "vote")).toBe(1); // b and c tie on two votes: b was added first
+    expect(nextIndex(q, "manual")).toBe(0);
+    expect(nextIndex([], "vote")).toBe(-1);
+    expect(ids(orderedQueue(q, "vote"))).toEqual(["item-bbbb", "item-cccc", "item-aaaa"]);
+    expect(ids(orderedQueue(q, "manual"))).toEqual(["item-aaaa", "item-bbbb", "item-cccc"]);
+  });
+  it("[QUEUE-10] a vote is per person per item, and unknown items change nothing", () => {
+    const q = [voted("item-aaaa", [])];
+    const once = setVote(q, "item-aaaa", "u1", true);
+    expect(once[0]!.votes).toEqual(["u1"]);
+    expect(setVote(once, "item-aaaa", "u1", true)).toBe(once);
+    expect(setVote(once, "item-aaaa", "u1", false)[0]!.votes).toEqual([]);
+    expect(setVote(q, "item-gone", "u1", true)).toBe(q);
   });
 });

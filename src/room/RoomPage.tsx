@@ -461,6 +461,14 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </p>
           )}
           <UndoSeek session={session} />
+          {state.owner.claimUserId !== null && state.owner.claimUserId === state.userId && (
+            <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-raised p-3 text-sm">
+              The owner has been away for over 10 minutes. You’re the person who has been here longest.
+              <button className="min-h-10 rounded-md bg-signal px-4 font-medium text-on-signal" onClick={() => session.claimOwnership()}>
+                Claim ownership
+              </button>
+            </p>
+          )}
           {state.waiting.length > 0 && (
             <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-raised p-3 text-sm">
               Waiting for {state.waiting.join(", ")}…

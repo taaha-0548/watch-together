@@ -15,6 +15,7 @@ import {
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
   type Member,
+  type OwnerState,
   type RoomFlags,
   type UnauthorizedReason,
   type Playback,
@@ -27,7 +28,7 @@ import { detector, metadata, type VideoDetails } from "./metadata";
 import { AUTO_SKIP_MS, describePlayerError } from "../shared/player-errors";
 import { check, type Action } from "../shared/permissions";
 import { expectedPosition, formatTime } from "../shared/sync-math";
-import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
+import { addItem, moveItem, removeItem, setVote, takeItem, takeNext } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
 import { sha256Hex, timingSafeEqualHex } from "./hash";
@@ -44,6 +45,8 @@ interface Attachment {
   /** Last player state this member reported (Wait for everyone, section 4.6). Absent = never reported (no player). */
   /** Removed by the owner: the close is deliberate, so no "left" line (CONN-10). */
   kicked?: boolean;
+  /** When this browser joined ("longest-present" decides who may claim an absent owner's room). */
+  since?: number;
   ps?: "loading" | "buffering" | "ready" | "playing" | "ad";
   /** Recent chat send times for the 5 msgs / 3 s limit (kept here so it survives hibernation). */
   sent?: number[];
@@ -53,6 +56,8 @@ interface Attachment {
 const EXPIRY_MS = 30 * 24 * 3600 * 1000; // idle rooms are deleted after 30 days
 /** A refresh or a flaky reconnect is invisible if the same person is back within this window (MEM-02, ROOM-04). */
 const GRACE_MS = 8000;
+/** The owner has been away this long: the longest-present member may claim ownership (PERM-05). */
+const OWNER_ABSENT_MS = 10 * 60 * 1000;
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
 
 export class RoomDO extends DurableObject<Env> {
@@ -276,6 +281,59 @@ export class RoomDO extends DurableObject<Env> {
     if (line) this.broadcast({ type: "system", text: line, t: now });
   }
 
+  /**
+   * Who owns the room right now, and who (if anyone) may claim it.
+   * @state PERM-04 — exactly one owner: ownership is a single stored token hash, so only one person's token works.
+   * @state PERM-05 — an absent owner stays the owner; only after 10 minutes the longest-present member may claim (no silent transfer).
+   */
+  private ownerState(now: number, exclude?: WebSocket): OwnerState {
+    let longest: { userId: string; since: number } | null = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = this.attachment(ws);
+      if (ws === exclude || !a || a.replaced || a.kicked) continue;
+      if (a.isOwner) return { userId: a.userId, claimUserId: null };
+      const since = a.since ?? now;
+      if (!longest || since < longest.since || (since === longest.since && a.userId < longest.userId)) longest = { userId: a.userId, since };
+    }
+    const awaySince = Number(this.getMeta("owner_absent_since") ?? now);
+    return { userId: null, claimUserId: now - awaySince >= OWNER_ABSENT_MS ? (longest?.userId ?? null) : null };
+  }
+  private broadcastOwner(exclude?: WebSocket) {
+    this.broadcast({ type: "owner", owner: this.ownerState(Date.now(), exclude) }, exclude);
+  }
+  /** The owner is here (again): the away clock stops and nothing else changes. */
+  private async ownerPresent() {
+    this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'owner_absent_since'");
+    await this.clearDeadline("owner-absent");
+    this.broadcastOwner();
+  }
+  /**
+   * Hand the room to `toUserId`: a fresh token replaces the stored hash (the old token stops working), every socket's
+   * owner flag is recomputed, and only the new owner is sent the token. Returns false if they are not here.
+   */
+  private async transferOwnership(toUserId: string): Promise<boolean> {
+    const targets = this.ctx.getWebSockets().filter((w) => {
+      const a = this.attachment(w);
+      return !!a && !a.replaced && !a.kicked && a.userId === toUserId;
+    });
+    if (targets.length === 0) return false;
+    const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    try {
+      this.putMeta("owner_hash", await sha256Hex(token));
+      this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'owner_absent_since'");
+    } catch {
+      return false;
+    }
+    for (const w of this.ctx.getWebSockets()) {
+      const a = this.attachment(w);
+      if (a) w.serializeAttachment({ ...a, isOwner: a.userId === toUserId } satisfies Attachment);
+    }
+    await this.clearDeadline("owner-absent");
+    for (const w of targets) send(w, { type: "ownerToken", token });
+    this.broadcastOwner();
+    return true;
+  }
+
   private getQueue(): QueueItem[] {
     const raw = this.getMeta("queue");
     if (!raw) return [];
@@ -329,6 +387,9 @@ export class RoomDO extends DurableObject<Env> {
       this.persistPlayback(initialPlayback(Date.now()));
     });
     await this.setDeadline("expire", Date.now() + EXPIRY_MS); // empty rooms expire too
+    // the owner is "away" until they first connect: a room whose creator never shows up can still be claimed
+    this.putMeta("owner_absent_since", String(Date.now()));
+    await this.setDeadline("owner-absent", Date.now() + OWNER_ABSENT_MS);
     return true;
   }
 
@@ -444,12 +505,26 @@ export class RoomDO extends DurableObject<Env> {
 
   /** QUEUE-01..03, 07, 08, 11. Everyone may edit the queue until Phase 4 adds the permission setting (PERM). */
   private handleQueue(ws: WebSocket, att: Attachment, msg: Extract<ClientMsgType, { type: `queue.${string}` }>) {
-    if (!this.allowed(ws, att, msg.type === "queue.add" ? "queue.add" : "queue.edit")) return;
     const q = this.getQueue();
     const by = { userId: att.userId, name: att.name };
+    if (msg.type === "queue.vote") {
+      // voting is for everyone in the room, whoever may control playback
+      if (this.getSettings().queueMode !== "vote") return;
+      const voted = setVote(q, msg.itemId, att.userId, msg.on);
+      if (voted === q) return;
+      try {
+        this.putQueue(voted);
+      } catch {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+        return;
+      }
+      this.broadcast({ type: "queue", queue: voted });
+      return;
+    }
+    if (!this.allowed(ws, att, msg.type === "queue.add" ? "queue.add" : "queue.edit")) return;
     let next: QueueItem[];
     if (msg.type === "queue.add") {
-      const res = addItem(q, { id: msg.id, videoId: msg.videoId, title: msg.videoId, addedBy: by, startAt: msg.startAt });
+      const res = addItem(q, { id: msg.id, videoId: msg.videoId, title: msg.videoId, addedBy: by, startAt: msg.startAt, votes: [] });
       if (!res.ok) {
         send(ws, { type: "error", code: "rejected", message: res.reason });
         return;
@@ -543,18 +618,20 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       let replacedSomeone = false;
+      let prevSince: number | undefined;
       // @state CONN-13 — one presence per clientId: the newest socket replaces older ones.
       for (const other of this.ctx.getWebSockets()) {
         if (other === ws) continue;
         const oa = this.attachment(other);
         if (oa && !oa.replaced && oa.clientId === msg.clientId) {
           replacedSomeone = true;
+          prevSince = oa.since;
           other.serializeAttachment({ ...oa, replaced: true } satisfies Attachment);
           other.close(CLOSE.replaced, "replaced");
         }
       }
       const isOwner = isOwner0;
-      ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId, isOwner } satisfies Attachment);
+      ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId, isOwner, since: prevSince ?? Date.now() } satisfies Attachment);
       // @state ROOM-03 — someone is here: cancel the idle-expiry deadline.
       await this.clearDeadline("expire");
       await this.clearDeadline("idle-freeze");
@@ -572,6 +649,7 @@ export class RoomDO extends DurableObject<Env> {
         unplayable: this.unplayableView(Date.now()),
         videoInfo: this.getVideoInfo(),
         room: this.roomFlags(),
+        owner: this.ownerState(Date.now()),
         waiting: JSON.parse(this.getMeta("waiting") ?? "[]") as string[],
         isOwner: !!isOwner,
         serverNow: Date.now(),
@@ -579,6 +657,7 @@ export class RoomDO extends DurableObject<Env> {
         hasMoreChat: history.hasMore,
       });
       this.broadcast({ type: "members", members: this.members() }, ws);
+      if (isOwner) await this.ownerPresent();
       if (!replacedSomeone && !returning) {
         // @state MEM-01 — appears once in the list; system line broadcast.
         this.broadcast({ type: "system", text: `${msg.name} joined`, t: Date.now() }, ws);
@@ -649,7 +728,7 @@ export class RoomDO extends DurableObject<Env> {
         const next = endPlayback(pb, now);
         if (next) {
           // @state PB-06 — auto-advance: the next queued video loads and starts; with an empty queue the room stays on the end.
-          const upcoming = this.getSettings().autoAdvance ? takeItem(this.getQueue()) : null;
+          const upcoming = this.getSettings().autoAdvance ? takeNext(this.getQueue(), this.getSettings().queueMode) : null;
           const loaded = upcoming
             ? reducePlayback(next, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } })
             : null;
@@ -733,6 +812,29 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === "owner.transfer") {
+      // @state PERM-04 — only the owner hands the room over, and afterwards there is still exactly one owner.
+      if (!this.allowed(ws, att, "moderate")) return;
+      if (msg.userId === att.userId) return;
+      const target = this.members().find((m) => m.userId === msg.userId);
+      if (!target || !(await this.transferOwnership(msg.userId))) {
+        send(ws, { type: "error", code: "rejected", message: "That person isn’t in the room." });
+        return;
+      }
+      this.broadcast({ type: "system", text: `${att.name} made ${target.name} the owner`, t: Date.now() });
+      return;
+    }
+
+    if (msg.type === "owner.claim") {
+      // @state PERM-06 — without the token, ownership comes back only through this claim (owner away 10 minutes, longest-present member).
+      if (this.ownerState(Date.now()).claimUserId !== att.userId || !(await this.transferOwnership(att.userId))) {
+        send(ws, { type: "error", code: "rejected", message: "You can’t claim ownership right now." });
+        return;
+      }
+      this.broadcast({ type: "system", text: `${att.name} claimed ownership`, t: Date.now() });
+      return;
+    }
+
     if (msg.type === "kick") {
       // @state CONN-10 — the owner removes a member: their socket is closed with reason "kicked" and their client must not reconnect.
       if (!this.allowed(ws, att, "moderate")) return;
@@ -772,7 +874,7 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
-    if (msg.type === "queue.add" || msg.type === "queue.remove" || msg.type === "queue.move" || msg.type === "queue.playNow") {
+    if (msg.type === "queue.add" || msg.type === "queue.vote" || msg.type === "queue.remove" || msg.type === "queue.move" || msg.type === "queue.playNow") {
       this.handleQueue(ws, att, msg);
       return;
     }
@@ -913,6 +1015,12 @@ export class RoomDO extends DurableObject<Env> {
     }
     this.broadcast({ type: "members", members: this.members(ws) }, ws);
     this.syncWait(Date.now(), ws);
+    if (att?.isOwner && !this.ownerState(Date.now(), ws).userId) {
+      // PERM-05: the owner is away: start the 10-minute clock (it keeps running across reconnects of other people)
+      if (this.getMeta("owner_absent_since") === null) this.putMeta("owner_absent_since", String(Date.now()));
+      await this.setDeadline("owner-absent", Number(this.getMeta("owner_absent_since")) + OWNER_ABSENT_MS);
+    }
+    this.broadcastOwner(ws);
     if (att) {
       // @state MEM-02 — the "left" line waits out the grace window, so a refresh says nothing.
       this.putMeta(`leftname:${att.userId}`, att.name);
@@ -956,6 +1064,10 @@ export class RoomDO extends DurableObject<Env> {
         const stillHere = this.members().some((m) => m.userId === userId);
         if (!stillHere) this.broadcast({ type: "system", text: `${name} left`, t: now });
       }
+      if (kind === "owner-absent") {
+        this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'owner-absent'");
+        this.broadcastOwner(); // now someone may be able to claim
+      }
       if (kind === "live-recheck") {
         this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'live-recheck'");
         const vid = this.getPlayback().videoId;
@@ -966,7 +1078,7 @@ export class RoomDO extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'skip'");
         const u = this.getUnplayable();
         const pb = this.getPlayback();
-        const upcoming = takeItem(this.getQueue());
+        const upcoming = takeNext(this.getQueue(), this.getSettings().queueMode);
         if (u && u.videoId === pb.videoId && u.skipAt !== null && upcoming) {
           const res = reducePlayback(pb, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } });
           if (res.ok) {

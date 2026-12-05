@@ -27,6 +27,8 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   const [renaming, setRenaming] = useState(false);
   const queueCount = useRoom((s) => s.queue.length);
   const owner = useRoom((s) => s.isOwner);
+  const ownerUserId = useRoom((s) => s.owner.userId);
+  const [confirmOwner, setConfirmOwner] = useState<string | null>(null);
   const [shortcuts, setShortcuts] = useState(() => readLocal("wt.shortcuts") !== "off");
   const [nameDraft, setNameDraft] = useState("");
   const [unread, setUnread] = useState(0);
@@ -186,6 +188,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               ) : (
                 <>
                   <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  {m.userId === ownerUserId && <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">Owner</span>}
                   {m.userId === userId && (
                     <>
                       <span className="text-xs text-muted">You</span>
@@ -199,6 +202,21 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                         Rename
                       </button>
                     </>
+                  )}
+                  {m.userId !== userId && owner && (
+                    <button
+                      className="min-h-9 rounded-md px-2 text-sm text-muted hover:bg-hover hover:text-fg"
+                      aria-label={confirmOwner === m.userId ? `Confirm: make ${m.name} the owner` : `Make ${m.name} the owner`}
+                      onClick={() => {
+                        if (confirmOwner === m.userId) {
+                          session.transferOwnership(m.userId);
+                          setConfirmOwner(null);
+                        } else setConfirmOwner(m.userId);
+                      }}
+                      onBlur={() => setConfirmOwner((c) => (c === m.userId ? null : c))}
+                    >
+                      {confirmOwner === m.userId ? "Sure?" : "Make owner"}
+                    </button>
                   )}
                   {m.userId !== userId && owner && (
                     <button
