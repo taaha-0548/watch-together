@@ -32,6 +32,12 @@ body,
 #root {
   height: 100%;
 }
+/* Mobile browsers show and hide their address bar: 100% can be taller than what you can see, which hides the bottom of the page. */
+@supports (height: 100dvh) {
+  html {
+    height: 100dvh;
+  }
+}
 body {
   margin: 0;
   box-sizing: border-box;

@@ -409,8 +409,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               </div>
             )}
             {!fsOn && (
-              // on the picture itself, where YouTube keeps these: faint until the pointer is over the player or a button has focus
-              <div className="absolute bottom-2.5 right-36 z-10 flex items-center gap-1 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
+              // on the right edge of the picture, under YouTube's own icons: faint until the pointer is over the player or a button has focus
+              <div className="absolute right-3 top-14 z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
                 <button className={overlayBtn} onClick={() => setTheater((v) => !v)} aria-pressed={theater} aria-label="Theater mode" title="Theater mode (T)">
                   <Icon name="theater" size={20} />
                 </button>
