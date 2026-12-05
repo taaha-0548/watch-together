@@ -6,6 +6,8 @@ import { Icon } from "../ui/icons";
 import { readLocal, writeLocal } from "../app/storage";
 
 const SHOW_MS = 7000;
+/** The box closes itself after this long without typing, sending or moving it; a half-typed draft is kept. */
+const IDLE_CLOSE_MS = 8000;
 const MAX_LINES = 4;
 const POS_KEY = "wt.chatpos";
 type Pos = { x: number; y: number };
@@ -75,6 +77,14 @@ export function FullscreenChat({ session, composing, onClose, onOpenAll }: { ses
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [lines.length]);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!composing) return;
+    const t = setTimeout(() => closeRef.current(), IDLE_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [composing, draft, pos]);
 
   useEffect(() => {
     if (composing) input.current?.focus();
