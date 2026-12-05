@@ -262,7 +262,7 @@ export class RoomDO extends DurableObject<Env> {
     const now = Date.now();
     const info: VideoInfo = d
       ? { videoId, check: "ok", kind: d.live === "none" ? "vod" : d.live, startedAt: d.startedAt, scheduledAt: d.scheduledAt }
-      : { videoId, check: "failed", kind: pb.kind === "live" ? "live" : "vod", startedAt: this.getVideoInfo()?.startedAt ?? null, scheduledAt: null };
+      : { videoId, check: this.env.YOUTUBE_API_KEY ? "failed" : "no-key", kind: pb.kind === "live" ? "live" : "vod", startedAt: this.getVideoInfo()?.startedAt ?? null, scheduledAt: null };
     let next = pb;
     let line: string | null = null;
     if (d && info.kind !== "vod" && pb.kind !== "live") {

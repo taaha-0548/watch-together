@@ -156,6 +156,8 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
         <div className="pointer-events-auto w-[min(24rem,80vw)] overflow-hidden rounded-lg border border-white/15 bg-black/90">
           <Suspense fallback={<p className="p-3 text-xs text-white/70">Loading…</p>}>
             <EmojiPicker
+              fill
+              maxHeight="min(16rem, 38dvh)"
               onPick={(e) => {
                 setDraft((d) => d + e);
                 input.current?.focus();

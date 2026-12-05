@@ -59,9 +59,21 @@ describe("live detection (room)", () => {
     expect((await info(a)).kind).toBe("live");
   });
 
-  it("[LIVE-02] with no answer (no key, quota, network) the video stays ordinary and the room is told the check failed", async () => {
+  it("[LIVE-02] with no key at all the video stays ordinary and nobody is shown a warning (the check is simply not configured)", async () => {
     detector.fetchDetails = async () => null;
     const { body } = await createRoom();
+    const a = await join(body.roomId, "Ann");
+    send(a, { type: "cmd", cmd: { name: "load", videoId: V } });
+    expect(await info(a)).toMatchObject({ check: "no-key", kind: "vod" });
+  });
+
+  it("[LIVE-02] with a key but no answer (quota, network) the video stays ordinary and the room is told the check failed", async () => {
+    detector.fetchDetails = async () => null;
+    const { body } = await createRoom();
+    await runInDurableObject(stubFor(body.roomId), (inst) => {
+      const o = inst as unknown as { env: Record<string, unknown> };
+      o.env = { ...o.env, YOUTUBE_API_KEY: "test-key" };
+    });
     const a = await join(body.roomId, "Ann");
     send(a, { type: "cmd", cmd: { name: "load", videoId: V } });
     expect(await info(a)).toMatchObject({ check: "failed", kind: "vod" });

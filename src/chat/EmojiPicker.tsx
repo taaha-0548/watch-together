@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 /** Loaded lazily (spec 5.6): the picker web component and its dataset stay out of the main bundle. */
-export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string): void; onClose(): void }) {
+export default function EmojiPicker({ onPick, onClose, fill = false, maxHeight = "min(20rem, 55dvh)" }: { onPick(emoji: string): void; onClose(): void; /** take the width of the container instead of a fixed 20rem */ fill?: boolean; maxHeight?: string }) {
   const host = useRef<HTMLDivElement>(null);
   // callbacks are read through refs so a re-render of the parent never rebuilds (and flickers) the picker
   const pick = useRef(onPick);
@@ -17,7 +17,7 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
       picker = document.createElement("emoji-picker");
       // fit the container (the chat panel is only ~340px wide in the fullscreen overlay)
       picker.style.width = "100%";
-      picker.style.height = "min(20rem, 55dvh)";
+      picker.style.height = maxHeight;
       picker.style.setProperty("--num-columns", "7");
       picker.style.setProperty("--emoji-size", "1.5rem");
       picker.addEventListener("emoji-click", handler);
@@ -32,5 +32,5 @@ export default function EmojiPicker({ onPick, onClose }: { onPick(emoji: string)
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-  return <div ref={host} className="w-[min(20rem,calc(100vw-1.5rem))] max-w-full overflow-hidden rounded-lg shadow-lg" />;
+  return <div ref={host} className={`${fill ? "w-full" : "w-[min(20rem,calc(100vw-1.5rem))]"} max-w-full overflow-hidden rounded-lg shadow-lg`} />;
 }

@@ -119,7 +119,8 @@ export type RoomFlags = z.infer<typeof RoomFlagsSchema>;
 export const VideoInfoSchema = z.object({
   videoId: z.string(),
   /** "failed": no API key / quota / network, so we behave as for a normal video (LIVE-02). */
-  check: z.enum(["ok", "failed"]),
+  /** "no-key": the server has no YouTube API key at all, which is a setup choice and not worth telling the room about. */
+  check: z.enum(["ok", "failed", "no-key"]),
   kind: z.enum(["vod", "live", "upcoming"]),
   startedAt: z.number().nullable(),
   scheduledAt: z.number().nullable(),
