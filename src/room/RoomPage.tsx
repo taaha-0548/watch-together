@@ -11,12 +11,12 @@ import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from
 import { RoomSession } from "./session";
 import { PlayerHost } from "./PlayerHost";
 import { SettingsDialog } from "./SettingsDialog";
+import { FullscreenChat } from "../chat/FullscreenChat";
 import { isInteractiveTarget, shortcutFor } from "./shortcuts";
 import { ErrorCard } from "./ErrorCard";
 import { UndoSeek } from "./UndoSeek";
 import { chipFor, playerNotice, useRoom } from "./store";
 
-const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export function RoomPage({ roomId }: { roomId: string }) {
   const conn = useRoom((s) => s.conn);
@@ -251,7 +251,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const roomEl = useRef<HTMLDivElement>(null);
   const wide = fsOn || theater;
   // Fullscreen: video fills the screen, chat floats over it, controls fade out when idle.
-  const [chatOpen, setChatOpen] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false); // the full panel; fullscreen shows floating messages by default
+  const [composing, setComposing] = useState(false);
+  const fsRef = useRef(false);
   const [ctlShown, setCtlShown] = useState(true);
   const ctlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const poke = () => {
@@ -265,6 +267,10 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     return () => clearTimeout(ctlTimer.current);
   }, [fsOn]);
   const showCtl = !fsOn || ctlShown;
+  useEffect(() => {
+    fsRef.current = fsOn;
+    if (!fsOn) setComposing(false);
+  }, [fsOn]);
   // After a reload the page has had no click yet, so the browser may refuse to start sound: ask for one.
   const [armed, setArmed] = useState(() => !navigator.userActivation?.hasBeenActive);
   useEffect(() => {
@@ -315,11 +321,15 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       const st = useRoom.getState().playback;
       if (action === "fullscreen") void goFullscreen();
       else if (action === "theater") setTheater((v) => !v);
-      else if (action === "chat") setChatOpen((v) => !v);
+      else if (action === "chat") {
+        if (fsRef.current) setComposing((v) => !v);
+        else setChatOpen((v) => !v);
+      }
       else if (action === "resync") session.resync();
       else if (action === "playpause" && st?.videoId) session.command({ name: st.status === "playing" ? "pause" : "play" });
       else if (action === "back" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() - 10) });
       else if (action === "forward" && st?.videoId) session.command({ name: "seek", pos: Math.max(0, session.expectedNow() + 10) });
+      else if (action === "focus-chat" && fsRef.current) setComposing(true);
       else if (action === "focus-chat") {
         setChatOpen(true);
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Message"]')?.focus());
@@ -358,7 +368,6 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     }
   }
 
-  const seekBy = (d: number) => session.command({ name: "seek", pos: Math.max(0, session.expectedNow() + d) });
   const names = state.members.map((m) => m.name);
 
   return (
@@ -526,43 +535,14 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               </p>
             </div>
             <div className="relative -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-              <button
-                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-signal px-5 py-2 text-sm font-semibold text-on-signal transition hover:brightness-110 disabled:opacity-40"
-                disabled={!pb?.videoId}
-                title="Play or pause (K or Space)"
-                onClick={() => session.command({ name: pb?.status === "playing" ? "pause" : "play" })}
-              >
-                <Icon name={pb?.status === "playing" ? "pause" : "play"} size={18} />
-                {pb?.status === "playing" ? "Pause" : "Play"}
-              </button>
-              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds (J)">
-                −10s
-              </button>
-              <button className={pill} disabled={!pb?.videoId} onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds (L)">
-                +10s
-              </button>
               <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is (R)">
                 <Icon name="resync" size={18} /> Resync me
               </button>
-              <label className={`${pill} cursor-pointer`}>
-                <span className="text-muted">Speed</span>
-                <select
-                  className="cursor-pointer bg-transparent outline-none"
-                  value={pb?.rate ?? 1}
-                  onChange={(e) => session.command({ name: "rate", r: Number(e.target.value) })}
-                >
-                  {RATES.map((r) => (
-                    <option key={r} value={r} className="bg-raised">
-                      {r}×
-                    </option>
-                  ))}
-                </select>
-              </label>
               <button className={`${pill} ${fsOn ? "!hidden" : ""}`} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
                 <Icon name="theater" size={18} /> <span className="hidden xl:inline">Theater</span>
               </button>
               {fsOn && (
-                <button className={pill} onClick={() => setChatOpen((v) => !v)} aria-pressed={chatOpen} title="Show or hide chat (C)">
+                <button className={pill} onClick={() => setComposing((v) => !v)} aria-pressed={composing} title="Write a message (C or /)">
                   <Icon name="send" size={18} /> Chat
                 </button>
               )}
@@ -596,6 +576,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </section>
 
         {(!fsOn || chatOpen) && <ChatPanel session={session} overlay={fsOn} />}
+        {fsOn && !chatOpen && <FullscreenChat session={session} composing={composing} onClose={() => setComposing(false)} onOpenAll={() => { setComposing(false); setChatOpen(true); }} />}
       </main>
     </div>
   );

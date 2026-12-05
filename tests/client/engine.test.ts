@@ -16,6 +16,7 @@ function mkPb(p: Partial<Playback> = {}): Playback {
 class Harness {
   now = 0;
   hidden = false;
+  engaged = false;
   calibrated = true;
   smooth = true;
   player = new FakePlayer();
@@ -29,6 +30,7 @@ class Harness {
       serverNow: () => this.now + SERVER_OFFSET,
       calibrated: () => this.calibrated,
       isHidden: () => this.hidden,
+      isPlayerEngaged: () => this.engaged,
       sendCmd: (c) => this.cmds.push(c),
       report: (r) => this.reports.push(r),
       smoothCorrection: () => this.smooth,
@@ -123,6 +125,24 @@ describe("sync engine", () => {
     h.player.external(YT_STATE.PAUSED); // e.g. headphones unplugged / OS audio focus
     expect(h.cmds).toEqual([]);
     expect(h.player.calls).toContain("play"); // put back where the room is
+  });
+
+  it("[SYNC-07] a click inside YouTube's own controls (pointer on the player, no other interaction for a long time) is a user action, not something to revert", () => {
+    h.loaded();
+    h.run(30_000); // the last page-level interaction is long ago: clicks inside the iframe never reach our page
+    h.engaged = true;
+    h.player.external(YT_STATE.PAUSED);
+    expect(h.cmds).toEqual([{ name: "pause" }]);
+    expect(h.player.calls).not.toContain("play");
+  });
+
+  it("[SYNC-07] the same click while the tab is hidden still is not", () => {
+    h.loaded();
+    h.run(30_000);
+    h.engaged = true;
+    h.hidden = true;
+    h.player.external(YT_STATE.PAUSED);
+    expect(h.cmds).toEqual([]);
   });
 
   it("[SYNC-12] a pause while the tab is hidden is never a user action, even right after an interaction", () => {
@@ -276,6 +296,29 @@ describe("sync engine", () => {
     expect(h.reports).toHaveLength(1); // once
     h.player.external(YT_STATE.PLAYING);
     expect(h.reports.at(-1)).toEqual({ state: "playing" });
+    expect(h.player.calls.some((c) => c.startsWith("seek"))).toBe(false);
+  });
+
+  it("after a seek we made rebuffers, the player jumps to the room position instead of nudging for ages", () => {
+    const pb = h.loaded();
+    h.run(2000);
+    // someone seeks far ahead: we seek locally, then the player buffers for 2 s while the room keeps playing
+    h.engine.applyPlayback({ ...pb, seq: pb.seq + 1, posAtRef: 300, refServerTime: h.now + SERVER_OFFSET });
+    expect(h.player.calls.some((c) => c.startsWith("seek:300"))).toBe(true);
+    h.player.calls.length = 0;
+    h.player.external(YT_STATE.BUFFERING);
+    h.now += 2000; // the player's clock stands still while buffering, the room's does not
+    h.player.external(YT_STATE.PLAYING);
+    expect(h.player.calls.some((c) => c.startsWith("seek:302"))).toBe(true);
+  });
+
+  it("no catch-up jump after plain buffering that no seek of ours caused", () => {
+    h.loaded();
+    h.run(15_000);
+    h.player.calls.length = 0;
+    h.player.external(YT_STATE.BUFFERING);
+    h.now += 3000;
+    h.player.external(YT_STATE.PLAYING);
     expect(h.player.calls.some((c) => c.startsWith("seek"))).toBe(false);
   });
 

@@ -100,13 +100,36 @@ export class RoomSession {
     this.attachGen++;
     this.destroyPlayer?.();
     this.destroyPlayer = null;
+    this.unwatchPointer?.();
+    this.unwatchPointer = null;
     this.engine = null;
     if (this.tickTimer) clearInterval(this.tickTimer);
     this.tickTimer = null;
   }
 
+  private pointerOverPlayer = false;
+  private unwatchPointer: (() => void) | null = null;
+  /** Hover is the one signal we get about a click that lands inside the cross-origin YouTube iframe. */
+  private watchPointer(el: HTMLElement) {
+    this.unwatchPointer?.();
+    const host = el.parentElement ?? el;
+    const enter = () => (this.pointerOverPlayer = true);
+    const leave = () => {
+      this.pointerOverPlayer = false;
+      this.engine?.noteInteraction(); // the click may have been the last thing the pointer did
+    };
+    host.addEventListener("mouseenter", enter);
+    host.addEventListener("mouseleave", leave);
+    this.unwatchPointer = () => {
+      host.removeEventListener("mouseenter", enter);
+      host.removeEventListener("mouseleave", leave);
+      this.pointerOverPlayer = false;
+    };
+  }
+
   async attachPlayer(el: HTMLElement) {
     const gen = ++this.attachGen;
+    this.watchPointer(el);
     const set = useRoom.getState().set;
     set({ playerStatus: "loading-api" });
     try {
@@ -133,6 +156,7 @@ export class RoomSession {
       serverNow: () => this.clock.serverNow(),
       calibrated: () => this.clock.calibrated,
       isHidden: () => document.visibilityState === "hidden",
+      isPlayerEngaged: () => this.pointerOverPlayer || (matchMedia("(pointer: coarse)").matches && document.activeElement instanceof HTMLIFrameElement),
       sendCmd: (cmd) => this.connector.send({ type: "cmd", cmd }),
       report: (r) => {
         if (r.state === "ad-suspected") useRoom.getState().set({ adSuspected: true });

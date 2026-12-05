@@ -8,6 +8,10 @@ export const DRIFT_CHECK_MS = 2000;
 export const SCRUB_JUMP_S = 1.5;
 export const SCRUB_QUIET_MS = 400;
 export const BUFFER_REPORT_MS = 1500;
+/** catch-up: behind by more than this when a seek's rebuffer ends => jump to the room position (plus a small lead). */
+export const CATCHUP_MIN_S = 0.5;
+export const CATCHUP_LEAD_S = 0.3;
+export const SEEK_BUFFER_WINDOW_MS = 10_000;
 export const RATE_CONFIRM_MS = 1000;
 export const USER_INTERACTION_MS = 5000;
 export const HOLD_AFTER_CMD_MS = 3000;
@@ -31,6 +35,8 @@ export interface EngineDeps {
   serverNow(): number;
   calibrated(): boolean;
   isHidden(): boolean;
+  /** The pointer is over the player, or (touch) it has focus: clicks inside the cross-origin iframe are invisible to us otherwise. */
+  isPlayerEngaged?(): boolean;
   /** Send a user-caused command to the server (never replayed). */
   sendCmd(cmd: CmdBody): void;
   report(r: PlayerReport): void;
@@ -58,6 +64,7 @@ export class SyncEngine {
   private echo: { until: number; status: "playing" | "paused" | null; rate: number | null } | null = null;
   private lastInteraction = -Infinity;
 
+  private seekBufferUntil = 0;
   private prevPoll: { at: number; pos: number } | null = null;
   private scrub: { final: number; lastAt: number } | null = null;
 
@@ -169,6 +176,7 @@ export class SyncEngine {
       this.bufferingSince = null;
       if (this.bufferReported) this.d.report({ state: "playing" });
       this.bufferReported = false;
+      if (state === YT_STATE.PLAYING) this.catchUpAfterSeek(now);
     }
     if (!this.pb || !this.pb.videoId) return;
 
@@ -217,7 +225,8 @@ export class SyncEngine {
    * A user action becomes a command; anything else only re-syncs this member (OPEN-04).
    */
   private unexpected(kind: "play" | "pause") {
-    const userDid = !this.d.isHidden() && this.d.now() - this.lastInteraction < USER_INTERACTION_MS;
+    // @state SYNC-12 — a click inside YouTube's iframe never reaches our page, so being over / on the player counts as the person acting
+    const userDid = !this.d.isHidden() && (this.d.now() - this.lastInteraction < USER_INTERACTION_MS || this.d.isPlayerEngaged?.() === true);
     if (userDid) {
       this.emit({ name: kind });
       return;
@@ -286,7 +295,20 @@ export class SyncEngine {
     if (classifyDrift(drift, !tight) === "seek") this.seekLocal(this.expected(pb));
   }
 
+  /**
+   * Catch-up (not a spec state): a seek we made (room seek or Resync) rebuffers for 1-3 s while the room keeps playing, so the player
+   * resumes behind. Close that gap with one immediate jump instead of a 5% rate nudge that takes 20x the lag to recover.
+   */
+  private catchUpAfterSeek(now: number) {
+    const pb = this.pb;
+    if (!pb || pb.status !== "playing" || pb.kind === "live" || this.scrub || now > this.seekBufferUntil) return;
+    this.seekBufferUntil = 0;
+    const drift = this.d.player.getCurrentTime() - this.expected(pb);
+    if (drift < -CATCHUP_MIN_S) this.seekLocal(this.expected(pb) + CATCHUP_LEAD_S);
+  }
+
   private seekLocal(pos: number) {
+    this.seekBufferUntil = this.d.now() + SEEK_BUFFER_WINDOW_MS;
     const live = this.inEchoWindow() ? this.echo : null;
     this.armEcho(live?.status ?? null, live?.rate ?? null);
     this.d.player.seekTo(pos);
