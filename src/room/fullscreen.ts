@@ -6,6 +6,8 @@ export interface FsDeps {
   exit(): Promise<void>;
   /** Android Chrome: best effort, may reject or not exist. */
   lockLandscape(): Promise<void>;
+  /** Give rotation back to the phone when we leave fullscreen. */
+  unlockOrientation?(): void;
 }
 
 export type FsResult = "entered" | "exited" | "theater";
@@ -18,6 +20,7 @@ export type FsResult = "entered" | "exited" | "theater";
  */
 export async function toggleFullscreen(container: Element, d: FsDeps): Promise<FsResult> {
   if (d.current()) {
+    d.unlockOrientation?.();
     await d.exit().catch(() => undefined);
     return "exited";
   }
@@ -40,6 +43,13 @@ export function browserFsDeps(): FsDeps {
     lockLandscape: async () => {
       const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
       if (o.lock) await o.lock("landscape");
+    },
+    unlockOrientation: () => {
+      try {
+        screen.orientation.unlock();
+      } catch {
+        /* not supported: nothing to release */
+      }
     },
   };
 }

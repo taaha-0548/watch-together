@@ -41,6 +41,13 @@ describe("fullscreen", () => {
     expect(await toggleFullscreen(el, d)).toBe("theater");
   });
 
+  it("[UI-06] leaving fullscreen gives rotation back to the phone", async () => {
+    const unlock = vi.fn();
+    const d = deps({ current: () => ({}) as Element, unlockOrientation: unlock });
+    expect(await toggleFullscreen({} as Element, d)).toBe("exited");
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
   it("[UI-06] a failing orientation lock is ignored and fullscreen still succeeds", async () => {
     const d = deps({ lockLandscape: async () => Promise.reject(new Error("NotSupportedError")) });
     expect(await toggleFullscreen(el, d)).toBe("entered");

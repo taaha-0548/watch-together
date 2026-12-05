@@ -45,6 +45,9 @@ h2 {
   letter-spacing: -0.015em;
 }
 
+/* A phone held sideways: too short for the stacked layout, so use the two-column one (video | chat). */
+@custom-variant land (@media (orientation: landscape) and (max-height: 520px));
+
 /* Visible keyboard focus everywhere, none for mouse. */
 :focus-visible {
   outline: 2px solid var(--color-signal);

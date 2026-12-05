@@ -94,19 +94,19 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
   }
 
   const tabCls = (on: boolean) =>
-    `min-h-10 rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
+    `${overlay ? "min-h-8 px-2.5 text-xs" : "min-h-10 px-3 text-sm"} rounded-md py-1 font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
     <aside
       className={
         overlay
-          ? "absolute bottom-4 right-4 top-[4.5rem] z-30 flex w-[min(340px,82vw)] flex-col overflow-hidden rounded-lg border border-white/10 bg-bg/30 text-fg backdrop-blur-[3px] transition-colors duration-200 [color-scheme:dark] hover:bg-bg/90 focus-within:bg-bg/90"
-          : "flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none"
+          ? "absolute bottom-3 right-3 z-30 flex h-[min(24rem,calc(100%-5rem))] w-[clamp(14rem,24vw,19rem)] flex-col land:h-[calc(100%-4.5rem)] land:w-[clamp(12.5rem,32vw,16rem)] portrait:inset-x-0 portrait:bottom-0 portrait:left-0 portrait:right-0 portrait:h-[calc(100%-4.5rem-56.25vw)] portrait:w-auto portrait:rounded-none portrait:bg-bg/95 overflow-hidden rounded-lg border border-white/10 bg-bg/30 text-fg backdrop-blur-[3px] transition-colors duration-200 [color-scheme:dark] hover:bg-bg/90 focus-within:bg-bg/90"
+          : "flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none land:h-full land:min-h-0 land:flex-none"
       }
       aria-label="Chat"
     >
-      <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <h2 className="font-semibold">Chat</h2>
+      <div className={`flex items-center justify-between border-b border-line ${overlay ? "justify-end px-2 py-1.5" : "px-3 py-2"}`}>
+        <h2 className={overlay ? "sr-only" : "font-semibold"}>Chat</h2>
         <div className="flex gap-1" role="tablist">
           <button
             role="tab"
@@ -181,7 +181,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
               ref={listRef}
               role="log"
               aria-live="polite"
-              className="h-full space-y-0.5 overflow-y-auto px-2 py-2 text-sm"
+              className={`h-full space-y-0.5 overflow-y-auto px-2 py-2 ${overlay ? "text-[13px] leading-snug" : "text-sm"}`}
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -267,7 +267,7 @@ export function ChatPanel({ session, overlay = false }: { session: RoomSession; 
                 </Suspense>
               </div>
             )}
-            <Avatar name={me} size={28} />
+            {!overlay && <Avatar name={me} size={28} />}
             <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1">
               <input
                 className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"

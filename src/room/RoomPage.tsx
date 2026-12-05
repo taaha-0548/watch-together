@@ -227,7 +227,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
     const r = await toggleFullscreen(roomEl.current, browserFsDeps());
     if (r === "theater") {
       setTheater(true);
-      state.set({ toast: "Fullscreen isn’t available here, so theater mode is on instead." });
+      const phone = matchMedia("(pointer: coarse) and (orientation: portrait)").matches;
+      state.set({ toast: `Fullscreen isn’t available here, so theater mode is on instead.${phone ? " Rotate your phone for a bigger picture." : ""}` });
     }
   }
 
@@ -301,9 +302,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <div className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
-        <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1"}>
-          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
+      <div className={`${fsOn ? "relative block overflow-hidden p-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+        <section className={fsOn ? "absolute inset-0" : "min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto"}>
+          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
             {needsTap && (
               <button
@@ -354,7 +355,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 : "mt-3"
             }`}
           >
-            <div className={`min-w-0 ${fsOn ? "hidden" : ""}`}>
+            <div className={`min-w-0 land:hidden ${fsOn ? "!hidden" : ""}`}>
               <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
               <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
                 <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
