@@ -22,7 +22,7 @@ const loadPos = (): Pos => {
   }
   return { x: 0, y: 0 };
 };
-type Line = { id: string; name: string; text: string; at: number };
+type Line = { id: string; name: string; text: string; at: number; reply: { name: string; snippet: string } | null };
 
 /**
  * Fullscreen chat: new messages float up in the lower-left corner and fade after a few seconds; a one-line box opens on
@@ -75,7 +75,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
     }
     const fresh = items.filter((i) => i.status === "sent" && !i.msg.deleted && !seen.current!.has(i.msg.id));
     seen.current = ids;
-    if (fresh.length) setLines((l) => [...l, ...fresh.map((i) => ({ id: i.msg.id, name: i.msg.name, text: i.msg.text, at: Date.now() }))].slice(-MAX_LINES));
+    if (fresh.length) setLines((l) => [...l, ...fresh.map((i) => ({ id: i.msg.id, name: i.msg.name, text: i.msg.text, at: Date.now(), reply: i.msg.replyTo ? { name: i.msg.replyTo.name, snippet: i.msg.replyTo.snippet } : null }))].slice(-MAX_LINES));
   }, [items]);
 
   useEffect(() => {
@@ -129,6 +129,11 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
             }}
             className="pointer-events-auto max-w-full break-words rounded-md bg-black/60 px-2.5 py-1 text-left text-sm leading-snug [text-shadow:0_1px_2px_rgba(0,0,0,.8)] hover:bg-black/80"
           >
+            {l.reply && (
+              <span className="mb-0.5 block max-w-full truncate border-l-2 border-white/40 pl-2 text-xs text-white/70">
+                <b className="font-semibold">{l.reply.name}</b> {l.reply.snippet}
+              </span>
+            )}
             <b className="mr-1.5 font-semibold text-signal">{l.name}</b>
             {l.text}
           </button>
