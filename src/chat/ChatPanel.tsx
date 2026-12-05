@@ -38,6 +38,8 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [picker, setPicker] = useState<"composer" | string | null>(null);
+  /** The message whose reply / react toolbar is open: a tap selects it (touch screens have no hover). */
+  const [selected, setSelected] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -284,8 +286,13 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                     userId={userId}
                     session={session}
                     replyState={r.item.msg.replyTo ? replyTarget(chat, r.item.msg.replyTo.id) : null}
-                    onReply={() => setStore({ replyTo: r.item!.msg.id })}
+                    onReply={() => {
+                      setStore({ replyTo: r.item!.msg.id });
+                      setSelected(null);
+                    }}
                     onJump={jump}
+                    selected={selected === r.item.msg.id}
+                    onSelect={() => setSelected((cur) => (cur === r.item!.msg.id ? null : r.item!.msg.id))}
                     picker={picker === r.item.msg.id}
                     setPicker={(open) => setPicker(open ? r.item!.msg.id : null)}
                     canSeek={!!playback?.videoId}
@@ -374,18 +381,24 @@ function Bubble(props: {
   onJump(id: string): void;
   picker: boolean;
   setPicker(open: boolean): void;
+  selected: boolean;
+  onSelect(): void;
   canSeek: boolean;
 }) {
   const { item, mine, userId, session, replyState } = props;
   const { msg, status } = item;
   const owner = useRoom((s) => s.isOwner);
   const canDelete = status === "sent" && !msg.deleted && (mine || owner);
-  const iconBtn = "grid h-6 w-6 place-items-center rounded hover:bg-hover";
+  const iconBtn = "grid h-6 w-6 place-items-center rounded hover:bg-hover pointer-coarse:h-9 pointer-coarse:w-9";
 
   return (
     <div
       id={`msg-${msg.id}`}
       tabIndex={-1}
+      onClick={(e) => {
+        // a tap on the text selects the message (opens its toolbar); taps on buttons and links do their own thing
+        if (!(e.target as HTMLElement).closest("button, a, input")) props.onSelect();
+      }}
       className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors outline-none hover:brightness-110/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
     >
       <Avatar name={msg.name} size={28} />
@@ -455,7 +468,7 @@ function Bubble(props: {
       </div>
 
       {status === "sent" && !msg.deleted && (
-        <div className="absolute -top-2.5 right-2 z-10 hidden items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex">
+        <div className={`absolute -top-2.5 right-2 z-10 max-w-[calc(100%-1rem)] flex-wrap items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex ${props.selected ? "flex" : "hidden"}`}>
           {QUICK.map((e) => (
             <button key={e} className={iconBtn} aria-label={`React ${e}`} onClick={() => session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""))}>
               {e}
