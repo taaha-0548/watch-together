@@ -77,12 +77,12 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   }
 
   const tabCls = (on: boolean) =>
-    `rounded-full px-3 py-1 text-sm font-medium ${on ? "bg-fg text-bg" : "bg-raised text-fg hover:bg-hover"}`;
+    `min-h-8 rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-signal text-bg" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
-    <aside className="flex h-[70vh] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface lg:h-full lg:min-h-0" aria-label="Chat">
+    <aside className="flex min-h-[340px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none" aria-label="Chat">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <h2 className="font-medium">Live chat</h2>
+        <h2 className="font-semibold">Chat</h2>
         <div className="flex gap-1" role="tablist">
           <button role="tab" aria-selected={tab === "chat"} className={tabCls(tab === "chat")} onClick={() => setTab("chat")}>
             Chat
@@ -96,7 +96,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
       {tab === "people" ? (
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
           {members.map((m) => (
-            <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-white/5">
+            <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:brightness-110/5">
               <Avatar name={m.name} size={32} />
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
               {m.userId === userId && <span className="text-xs text-muted">You</span>}
@@ -122,17 +122,17 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 <div aria-busy="true" className="space-y-3 p-1">
                   {[60, 80, 45].map((w) => (
                     <div key={w} className="flex items-center gap-2">
-                      <div className="h-7 w-7 animate-pulse rounded-full bg-raised" />
+                      <div className="h-7 w-7 animate-pulse rounded-md bg-raised" />
                       <div className="h-3 animate-pulse rounded bg-raised" style={{ width: `${w}%` }} />
                     </div>
                   ))}
                 </div>
               )}
               {view === "empty" && feed.every((r) => !r.item) && (
-                <p className="px-4 py-6 text-center text-muted">No messages yet. Say hi to the room 👋</p>
+                <p className="px-4 py-6 text-center text-muted">No messages yet. Say something to the room.</p>
               )}
               {chat.hasMore && (
-                <button className="mb-1 w-full rounded-full bg-raised py-1 text-xs hover:bg-hover" onClick={() => session.loadOlder()}>
+                <button className="mb-1 w-full rounded-md bg-raised py-1 text-xs hover:bg-hover" onClick={() => session.loadOlder()}>
                   Load older messages
                 </button>
               )}
@@ -160,7 +160,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
             </div>
             {!atBottom && (
               <button
-                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-fg px-3 py-1 text-xs font-medium text-bg shadow-lg"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-signal px-3 py-1 text-xs font-medium text-bg shadow-lg"
                 onClick={() => {
                   const el = listRef.current;
                   if (el) el.scrollTop = el.scrollHeight;
@@ -178,7 +178,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
           </p>
 
           {reply && (
-            <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg border-l-2 border-link bg-raised p-2 text-xs">
+            <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg border-l-2 border-signal bg-raised p-2 text-xs">
               <span className="min-w-0 flex-1 truncate">
                 Replying to <b>{reply.name}</b>: {reply.deleted ? "message deleted" : reply.text}
               </span>
@@ -197,7 +197,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
               </div>
             )}
             <Avatar name={me} size={28} />
-            <div className="flex min-w-0 flex-1 items-center rounded-full bg-raised pl-4 pr-1">
+            <div className="flex min-w-0 flex-1 items-center rounded-md bg-raised pl-4 pr-1">
               <input
                 className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"
                 value={draft}
@@ -209,11 +209,11 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 aria-label="Message"
                 placeholder="Chat with the room"
               />
-              <button type="button" className="grid h-8 w-8 place-items-center rounded-full hover:bg-hover" aria-label="Emoji" onClick={() => setPicker(picker === "composer" ? null : "composer")}>
+              <button type="button" className="grid h-10 w-10 place-items-center rounded-md hover:bg-hover" aria-label="Emoji" onClick={() => setPicker(picker === "composer" ? null : "composer")}>
                 <Icon name="smile" size={20} />
               </button>
             </div>
-            <button className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-bg disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
+            <button className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-signal text-bg disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
               <Icon name="send" size={18} />
             </button>
           </form>
@@ -244,7 +244,7 @@ function Bubble(props: {
   return (
     <div
       id={`msg-${msg.id}`}
-      className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-white/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
+      className={`group relative flex gap-2 rounded-lg px-2 py-1 transition-colors hover:brightness-110/5 ${status === "pending" ? "opacity-50" : ""} ${status === "failed" ? "bg-danger/10" : ""}`}
     >
       <Avatar name={msg.name} size={28} />
       <div className="min-w-0 flex-1">
@@ -253,7 +253,7 @@ function Bubble(props: {
             {msg.name}
           </b>
           {status === "sent" && (
-            <time className="text-[11px] text-muted" title={new Date(msg.t).toLocaleString()}>
+            <time className="font-mono text-[11px] text-muted" title={new Date(msg.t).toLocaleString()}>
               {clock(msg.t)}
             </time>
           )}
@@ -299,7 +299,7 @@ function Bubble(props: {
               return (
                 <button
                   key={emoji}
-                  className={`rounded-full border px-2 text-xs ${on ? "border-link bg-link/20" : "border-line bg-raised"}`}
+                  className={`rounded-md border px-2 text-xs ${on ? "border-signal bg-signal/15" : "border-line bg-raised"}`}
                   title={`${users.length} reaction${users.length === 1 ? "" : "s"}`}
                   aria-pressed={on}
                   onClick={() => session.react(msg.id, emoji, !on)}
@@ -363,7 +363,7 @@ function RichText({ text, session, canSeek }: { text: string; session: RoomSessi
         }
         if (t.kind === "time" && canSeek) {
           return (
-            <button key={i} className="rounded bg-link/15 px-1 text-link hover:bg-link/25" title={`Seek to ${formatTime(t.seconds)}`} onClick={() => session.command({ name: "seek", pos: t.seconds })}>
+            <button key={i} className="rounded-sm bg-signal/15 px-1 font-mono text-[13px] text-link hover:bg-signal/25" title={`Seek to ${formatTime(t.seconds)}`} onClick={() => session.command({ name: "seek", pos: t.seconds })}>
               {t.text}
             </button>
           );
@@ -389,7 +389,7 @@ function LinkCards({ text, session }: { text: string; session: RoomSession }) {
           </span>
           <span className="min-w-0 flex-1 truncate">YouTube video</span>
           <button
-            className="rounded-full bg-fg px-3 py-1 font-medium text-bg"
+            className="rounded-md bg-signal px-3 py-1 font-medium text-bg"
             onClick={() => session.command({ name: "load", videoId: p.videoId, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}) })}
           >
             Play now

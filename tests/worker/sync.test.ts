@@ -166,20 +166,78 @@ describe("playback over the real Durable Object", () => {
     expect(await readPlayback(body.roomId)).toEqual(before);
   });
 
-  it("[ROOM-04] when the last member leaves, a playing room is frozen at its computed position and an expiry is scheduled", async () => {
+  it("[ROOM-04] when the last member leaves, after the grace window a playing room is frozen at its computed position and an expiry runs", async () => {
     const { body } = await createRoom();
     const a = await join(body.roomId, "Ali");
     a.ws!.send(cmd({ name: "load", videoId: VIDEO, startAt: 20 }));
     await a.nextOf("playback");
     await sleep(300);
     a.ws!.close(1000);
-    const pb = await until(() => readPlayback(body.roomId), (p) => p.status === "paused");
+    const dl = await until(() => deadlines(body.roomId), (d) => d.some((r) => r.kind === "idle-freeze"));
+    expect(dl.some((r) => r.kind === "idle-freeze")).toBe(true);
+    // not frozen yet: a refresh inside the grace window must not pause the room
+    expect((await readPlayback(body.roomId)).status).toBe("playing");
+    const stub = stubFor(body.roomId);
+    await runInDurableObject(stub, async (_i, state) => {
+      state.storage.sql.exec("UPDATE deadlines SET at = ? WHERE kind = 'idle-freeze'", Date.now() - 1);
+      await state.storage.setAlarm(Date.now() + 1000);
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const pb = await readPlayback(body.roomId);
     expect(pb.status).toBe("paused");
     expect(pb.posAtRef).toBeGreaterThan(20); // frozen at the *computed* position, not the stale one
-    expect(pb.posAtRef).toBeLessThan(30);
-    const dl = await until(() => deadlines(body.roomId), (d) => d.some((r) => r.kind === "expire"));
-    const expire = dl.find((r) => r.kind === "expire")!;
+    expect(pb.posAtRef).toBeLessThan(40);
+    const expire = (await deadlines(body.roomId)).find((r) => r.kind === "expire")!;
     expect(expire.at).toBeGreaterThan(Date.now() + 29 * 24 * 3600 * 1000);
+  });
+
+  it("[MEM-02] a refresh (same clientId back within the grace window) keeps the same userId, says nothing, and keeps playing", async () => {
+    const { body } = await createRoom();
+    const a = await join(body.roomId, "Ali", "client-refresh-1");
+    const watcher = await join(body.roomId, "Bo");
+    a.ws!.send(cmd({ name: "load", videoId: VIDEO }));
+    await a.nextOf("playback");
+    await watcher.nextOf("playback");
+    watcher.drain();
+    a.ws!.close(1000); // page refresh: old socket goes away ...
+    await sleep(150);
+    const again = await join(body.roomId, "Ali", "client-refresh-1"); // ... and the new page says hello
+    expect(again.welcome.userId).toBe(a.welcome.userId);
+    expect(again.welcome.members.filter((m) => m.name === "Ali")).toHaveLength(1);
+    expect(again.welcome.playback.status).toBe("playing");
+    await sleep(200);
+    const presence = watcher.drain().filter((m) => m.type === "system" && /joined|left/.test(m.text));
+    expect(presence).toEqual([]); // neither "Ali left" nor "Ali joined"
+    expect((await deadlines(body.roomId)).some((r) => r.kind.startsWith("left:"))).toBe(false);
+  });
+
+  it("[MEM-02] if they do not come back, the 'left' line is announced once the grace window ends", async () => {
+    const { body } = await createRoom();
+    const a = await join(body.roomId, "Ali", "client-gone-1");
+    const watcher = await join(body.roomId, "Bo");
+    a.ws!.close(1000);
+    await until(() => deadlines(body.roomId), (d) => d.some((r) => r.kind.startsWith("left:")));
+    expect(watcher.drain().filter((m) => m.type === "system" && m.text.includes("left"))).toHaveLength(0);
+    const stub = stubFor(body.roomId);
+    await runInDurableObject(stub, async (_i, state) => {
+      state.storage.sql.exec("UPDATE deadlines SET at = ? WHERE kind LIKE 'left:%'", Date.now() - 1);
+      await state.storage.setAlarm(Date.now() + 1000);
+    });
+    await runDurableObjectAlarm(stub);
+    expect((await watcher.nextOf("system")).text).toBe("Ali left");
+  });
+
+  it("[MEM-01] a member keeps the same userId after a refresh, so their earlier chat messages are still theirs", async () => {
+    const { body } = await createRoom();
+    const first = await join(body.roomId, "Ali", "client-mine-1");
+    first.ws!.send(JSON.stringify({ type: "chat.send", id: "msg-mine-0001", text: "before refresh" }));
+    await first.nextOf("chat.msg");
+    first.ws!.close(1000);
+    const again = await join(body.roomId, "Ali", "client-mine-1");
+    expect(again.welcome.chat[0]!.userId).toBe(again.welcome.userId);
+    // and a different device is not them
+    const other = await join(body.roomId, "Ali", "client-mine-2");
+    expect(other.welcome.userId).not.toBe(again.welcome.userId);
   });
 
   it("[ROOM-03] a join cancels the idle-expiry deadline", async () => {

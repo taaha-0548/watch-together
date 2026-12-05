@@ -6,6 +6,7 @@ import { ChatPanel } from "../chat/ChatPanel";
 import { Avatar, AvatarStack } from "../ui/Avatar";
 import { Icon } from "../ui/icons";
 import { Brand } from "../ui/Logo";
+import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from "./fullscreen";
 import { RoomSession } from "./session";
 import { chipFor, playerNotice, useRoom } from "./store";
 
@@ -19,15 +20,18 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const [roomGone, setRoomGone] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
   const session = useRef<RoomSession | null>(null);
+  // A refresh puts you straight back in with the name you joined with (no gate); "Leave" forgets it.
+  const [autoName] = useState(() => readLocal(`wt.joined.${roomId}`));
 
   useEffect(() => {
     const s = new RoomSession(roomId);
     session.current = s;
+    if (autoName) s.join(autoName);
     return () => {
       s.dispose();
       session.current = null;
     };
-  }, [roomId]);
+  }, [roomId, autoName]);
 
   useEffect(() => {
     if (conn.s === "connected") setEverConnected(true);
@@ -57,13 +61,14 @@ export function RoomPage({ roomId }: { roomId: string }) {
     const trimmed = name.trim();
     if (!trimmed) return;
     writeLocal("wt.name", trimmed);
+    writeLocal(`wt.joined.${roomId}`, trimmed);
     session.current?.join(trimmed);
   }
 
   if (roomGone || conn.s === "gone") {
     return (
       <Screen title="This room no longer exists" body="Rooms are deleted after 30 days without anyone in them.">
-        <a className="mt-6 inline-block rounded-full bg-fg px-5 py-2.5 font-medium text-bg" href="/">
+        <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-bg" href="/">
           Create a new room
         </a>
       </Screen>
@@ -72,7 +77,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   if (conn.s === "mismatch") {
     return (
       <Screen title="Update available" body="The app was updated while this tab was open. Reload to keep watching.">
-        <button className="mt-6 rounded-full bg-fg px-5 py-2.5 font-medium text-bg" onClick={() => location.reload()}>
+        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-bg" onClick={() => location.reload()}>
           Reload
         </button>
       </Screen>
@@ -81,19 +86,19 @@ export function RoomPage({ roomId }: { roomId: string }) {
   if (conn.s === "replaced") {
     return (
       <Screen title="Opened in another tab" body="This room is open in another tab of this browser. Only one tab can be in the room at a time.">
-        <button className="mt-6 rounded-full bg-fg px-5 py-2.5 font-medium text-bg" onClick={() => session.current?.useHere()}>
+        <button className="mt-6 rounded-md bg-signal px-5 py-2.5 font-medium text-bg" onClick={() => session.current?.useHere()}>
           Use here
         </button>
       </Screen>
     );
   }
-  if (conn.s === "gate") {
+  if (conn.s === "gate" && !autoName) {
     return (
       <Screen title={roomTitle || "Join room"} body={preview === null ? "" : preview.length ? "Here now" : "Nobody is here yet — you’ll be first."}>
         {preview && preview.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             {preview.map((n, i) => (
-              <span key={`${n}-${i}`} className="flex items-center gap-2 rounded-full bg-raised py-1 pl-1 pr-3 text-sm">
+              <span key={`${n}-${i}`} className="flex items-center gap-2 rounded-md bg-raised py-1 pl-1 pr-3 text-sm">
                 <Avatar name={n} size={24} /> {n}
               </span>
             ))}
@@ -107,14 +112,14 @@ export function RoomPage({ roomId }: { roomId: string }) {
             <Avatar name={name || "?"} size={40} />
             <input
               id="display-name"
-              className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
+              className="min-w-0 flex-1 rounded-md border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
               value={name}
               maxLength={32}
               autoFocus
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <button className="mt-4 w-full rounded-full bg-fg px-5 py-3 text-base font-medium text-bg disabled:opacity-40" disabled={!name.trim()}>
+          <button className="mt-4 w-full rounded-md bg-signal px-5 py-3 text-base font-medium text-bg disabled:opacity-40" disabled={!name.trim()}>
             Join room
           </button>
         </form>
@@ -139,7 +144,7 @@ function Screen({ title, body, children }: { title: string; body?: string; child
         <Brand />
       </header>
       <main className="grid flex-1 place-items-center px-4 py-10">
-        <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 text-center">
+        <div className="w-full max-w-sm rounded-lg border border-line bg-surface p-6 text-center">
           <h1 className="text-xl font-semibold">{title}</h1>
           {body && <p className="mt-2 text-sm text-muted">{body}</p>}
           {children}
@@ -149,7 +154,7 @@ function Screen({ title, body, children }: { title: string; body?: string; child
   );
 }
 
-const pill = "inline-flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium transition hover:bg-hover disabled:opacity-40 disabled:hover:bg-raised";
+const pill = "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-3.5 py-2 text-sm font-medium whitespace-nowrap transition hover:bg-hover disabled:opacity-40 disabled:hover:bg-raised";
 
 function RoomView({ session, roomId }: { session: RoomSession; roomId: string }) {
   const state = useRoom();
@@ -157,10 +162,27 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [url, setUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [fsOn, setFsOn] = useState(false);
+  const [theater, setTheater] = useState(false);
+  const roomEl = useRef<HTMLDivElement>(null);
+  const wide = fsOn || theater;
+  // After a reload the page has had no click yet, so the browser may refuse to start sound: ask for one.
+  const [armed, setArmed] = useState(() => !navigator.userActivation?.hasBeenActive);
+  useEffect(() => {
+    if (!armed) return;
+    const off = () => setArmed(false);
+    window.addEventListener("click", off);
+    window.addEventListener("keydown", off);
+    return () => {
+      window.removeEventListener("click", off);
+      window.removeEventListener("keydown", off);
+    };
+  }, [armed]);
   const chip = chipFor(state);
   const notice = playerNotice(state.playerStatus, state.playback);
   const pb = state.playback;
-  const dot = { green: "bg-live pulse-dot", amber: "bg-warn pulse-dot", grey: "bg-muted", red: "bg-danger" }[chip.tone];
+  const needsTap = armed && pb?.status === "playing" && !!pb.videoId;
+  const dot = { green: "bg-live", amber: "bg-signal lamp-breathe", grey: "bg-muted", red: "bg-danger" }[chip.tone];
 
   useEffect(() => {
     // The player lives inside a child <div> that React never re-renders (the IFrame API replaces it).
@@ -174,6 +196,37 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
       target.remove();
     };
   }, [session]);
+
+  // UI-05: fullscreen state comes from the browser event (Esc / Back also arrive here).
+  useEffect(() => watchFullscreen(setFsOn), []);
+
+  useEffect(() => {
+    document.title = `${state.roomName || "Room"} · Watch Together`;
+    return () => {
+      document.title = "Watch Together";
+    };
+  }, [state.roomName]);
+
+  async function goFullscreen() {
+    if (!roomEl.current) return;
+    const r = await toggleFullscreen(roomEl.current, browserFsDeps());
+    if (r === "theater") {
+      setTheater(true);
+      state.set({ toast: "Fullscreen isn’t available here, so theater mode is on instead." });
+    }
+  }
+
+  // f = fullscreen, t = theater (never while typing, never with modifiers)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.key === "f" || e.key === "F") void goFullscreen();
+      if (e.key === "t" || e.key === "T") setTheater((v) => !v);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+    // goFullscreen only reads refs and the stable store setter
+  }, []);
 
   function loadUrl(e: React.FormEvent) {
     e.preventDefault();
@@ -198,8 +251,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const names = state.members.map((m) => m.name);
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4">
+    <div ref={roomEl} className="flex h-full flex-col bg-bg">
+      <header className={`${fsOn ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4`}>
         <Brand />
         {/* search-style bar, the way video sites take a link or query */}
         <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto">
@@ -218,21 +271,45 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             <Icon name={copied ? "check" : "link"} size={18} />
             {copied ? "Link copied" : "Share"}
           </button>
+          <button
+            className={pill}
+            title="Leave this room"
+            onClick={() => {
+              writeLocal(`wt.joined.${roomId}`, "");
+              location.assign("/");
+            }}
+          >
+            Leave
+          </button>
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
-        <section className="min-w-0 lg:overflow-y-auto lg:pr-1">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+      <div className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+        <section className="min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1">
+          <div className={`relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black ${wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"}`}>
             <div ref={playerEl} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" />
+            {needsTap && (
+              <button
+                className="absolute inset-0 z-10 grid place-items-center bg-black/70 text-center"
+                onClick={() => session.resync()}
+              >
+                <span>
+                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-md bg-signal text-bg">
+                    <Icon name="play" size={30} />
+                  </span>
+                  <span className="mt-3 block font-medium">Resume playback</span>
+                  <span className="block text-sm text-muted">Your browser needs one click before it plays sound.</span>
+                </span>
+              </button>
+            )}
             {notice === "empty" && (
               <div className="absolute inset-0 z-10 grid place-items-center bg-black p-4 text-center">
                 <div>
-                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/10">
+                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-md bg-white/10">
                     <Icon name="play" size={30} />
                   </span>
-                  <p className="mt-3 font-medium">Nothing playing yet</p>
-                  <p className="text-sm text-muted">Paste a YouTube link above to start watching together.</p>
+                  <p className="mt-3 font-medium">Nothing is playing</p>
+                  <p className="text-sm text-muted">Paste a YouTube link in the bar above and it starts for everyone.</p>
                 </div>
               </div>
             )}
@@ -249,17 +326,17 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold">{state.roomName}</h1>
-              <p role="status" aria-live="polite" className="mt-0.5 flex items-center gap-2 text-sm text-muted">
+              <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
+              <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
                 <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
                 {chip.label}
                 <span aria-hidden="true">·</span>
                 {names.length} watching
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
               <button
-                className="inline-flex items-center gap-2 rounded-full bg-fg px-5 py-2 text-sm font-medium text-bg transition hover:bg-white disabled:opacity-40"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-signal px-5 py-2 text-sm font-semibold text-bg transition hover:brightness-110 disabled:opacity-40"
                 disabled={!pb?.videoId}
                 onClick={() => session.command({ name: pb?.status === "playing" ? "pause" : "play" })}
               >
@@ -289,6 +366,13 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                   ))}
                 </select>
               </label>
+              <button className={pill} onClick={() => setTheater((v) => !v)} aria-pressed={theater} title="Theater mode (T)">
+                <Icon name="theater" size={18} /> <span className="hidden xl:inline">Theater</span>
+              </button>
+              <button className={pill} onClick={() => void goFullscreen()} title="Fullscreen with chat (F)">
+                <Icon name={fsOn ? "fullscreenExit" : "fullscreen"} size={18} /> <span className="hidden xl:inline">{fsOn ? "Exit" : "Fullscreen"}</span>
+                <span className="sr-only xl:hidden">{fsOn ? "Exit fullscreen" : "Fullscreen"}</span>
+              </button>
             </div>
           </div>
 

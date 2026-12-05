@@ -33,6 +33,8 @@ interface Attachment {
 }
 
 const EXPIRY_MS = 30 * 24 * 3600 * 1000; // idle rooms are deleted after 30 days
+/** A refresh or a flaky reconnect is invisible if the same person is back within this window (MEM-02, ROOM-04). */
+const GRACE_MS = 8000;
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
 
 export class RoomDO extends DurableObject<Env> {
@@ -88,6 +90,12 @@ export class RoomDO extends DurableObject<Env> {
   private async clearDeadline(kind: string) {
     this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = ?", kind);
     await this.scheduleAlarm();
+  }
+  /** True (and removes it) when a deadline row existed. */
+  private takeDeadline(kind: string): boolean {
+    const had = this.ctx.storage.sql.exec("SELECT 1 FROM deadlines WHERE kind = ?", kind).toArray().length > 0;
+    if (had) this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = ?", kind);
+    return had;
   }
   private async scheduleAlarm() {
     const row = this.ctx.storage.sql.exec<{ at: number }>("SELECT MIN(at) AS at FROM deadlines").toArray()[0];
@@ -200,14 +208,15 @@ export class RoomDO extends DurableObject<Env> {
         ws.close(CLOSE.versionMismatch, "version-mismatch");
         return;
       }
-      let userId = att?.userId ?? crypto.randomUUID();
+      // Stable identity per browser profile: a refresh or reconnect is the same member (their old messages stay 'mine').
+      // Hashed so other members never learn the clientId (it would let them replace this person's connection).
+      const userId = (await sha256Hex(`uid:${msg.clientId}`)).slice(0, 24);
       let replacedSomeone = false;
       // @state CONN-13 — one presence per clientId: the newest socket replaces older ones.
       for (const other of this.ctx.getWebSockets()) {
         if (other === ws) continue;
         const oa = this.attachment(other);
         if (oa && !oa.replaced && oa.clientId === msg.clientId) {
-          userId = oa.userId; // keep a stable identity across the swap
           replacedSomeone = true;
           other.serializeAttachment({ ...oa, replaced: true } satisfies Attachment);
           other.close(CLOSE.replaced, "replaced");
@@ -218,6 +227,8 @@ export class RoomDO extends DurableObject<Env> {
       ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId, isOwner } satisfies Attachment);
       // @state ROOM-03 — someone is here: cancel the idle-expiry deadline.
       await this.clearDeadline("expire");
+      await this.clearDeadline("idle-freeze");
+      const returning = this.takeDeadline(`left:${userId}`);
       const history = this.chat.latest();
       send(ws, {
         type: "welcome",
@@ -231,7 +242,7 @@ export class RoomDO extends DurableObject<Env> {
         hasMoreChat: history.hasMore,
       });
       this.broadcast({ type: "members", members: this.members() }, ws);
-      if (!replacedSomeone) {
+      if (!replacedSomeone && !returning) {
         // @state MEM-01 — appears once in the list; system line broadcast.
         this.broadcast({ type: "system", text: `${msg.name} joined`, t: Date.now() }, ws);
       }
@@ -357,16 +368,15 @@ export class RoomDO extends DurableObject<Env> {
     const att = this.attachment(ws);
     if (att?.replaced) return; // a newer socket for the same client already took over
     this.broadcast({ type: "members", members: this.members(ws) }, ws);
-    if (att) this.broadcast({ type: "system", text: `${att.name} left`, t: Date.now() }, ws);
+    if (att) {
+      // @state MEM-02 — the "left" line waits out the grace window, so a refresh says nothing.
+      this.putMeta(`leftname:${att.userId}`, att.name);
+      await this.setDeadline(`left:${att.userId}`, Date.now() + GRACE_MS);
+    }
     if (this.members(ws).length === 0) {
-      // @state ROOM-04 — idle: freeze at the computed position so a later joiner doesn't
-      // "resume" into the far future, and schedule the 30-day expiry.
-      try {
-        const pb = this.getPlayback();
-        this.persistPlayback(freezePlayback(pb, Date.now()));
-      } catch {
-        /* storage hiccup: the next join still gets a valid (if stale) snapshot */
-      }
+      // @state ROOM-04 — idle: after the grace window freeze at the computed position (so a later joiner
+      // doesn't "resume" into the far future) and run the 30-day expiry clock.
+      await this.setDeadline("idle-freeze", Date.now() + GRACE_MS);
       await this.setDeadline("expire", Date.now() + EXPIRY_MS);
     }
   }
@@ -392,6 +402,26 @@ export class RoomDO extends DurableObject<Env> {
       .exec<{ kind: string }>("SELECT kind FROM deadlines WHERE at <= ?", now)
       .toArray()
       .map((r) => r.kind);
+    for (const kind of due) {
+      if (kind.startsWith("left:")) {
+        const userId = kind.slice(5);
+        const name = this.getMeta(`leftname:${userId}`) ?? "Someone";
+        this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = ?", kind);
+        this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = ?", `leftname:${userId}`);
+        const stillHere = this.members().some((m) => m.userId === userId);
+        if (!stillHere) this.broadcast({ type: "system", text: `${name} left`, t: now });
+      }
+      if (kind === "idle-freeze") {
+        this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'idle-freeze'");
+        if (this.members().length === 0) {
+          try {
+            this.persistPlayback(freezePlayback(this.getPlayback(), now));
+          } catch {
+            /* storage hiccup: the next join still gets a valid (if stale) snapshot */
+          }
+        }
+      }
+    }
     if (due.includes("expire")) {
       if (this.members().length === 0) {
         // @state ROOM-07 — idle > 30 days: delete everything, including alarms.

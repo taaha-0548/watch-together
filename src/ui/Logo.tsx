@@ -1,16 +1,9 @@
-/** Two overlapping play triangles: the same video, two viewers. */
-export function LogoMark({ size = 28 }: { size?: number }) {
+/** A play mark and its echo, offset: the same frame on a second screen. Flat, one colour. */
+export function LogoMark({ size = 24 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs>
-        <linearGradient id="wt-grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff5d73" />
-          <stop offset="1" stopColor="#7c5cff" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#wt-grad)" />
-      <path d="M11 9.5v13l10-6.5z" fill="#fff" />
-      <path d="M15 9.5v13l10-6.5z" fill="#fff" fillOpacity=".45" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 4.5v15l11-7.5z" fill="var(--color-signal)" />
+      <path d="M10 4.5v15l11-7.5z" fill="none" stroke="var(--color-signal)" strokeWidth="1.6" strokeLinejoin="round" opacity=".55" />
     </svg>
   );
 }

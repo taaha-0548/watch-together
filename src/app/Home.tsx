@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CreateRoomResponse } from "../../shared/protocol";
-import { AvatarStack } from "../ui/Avatar";
-import { Icon } from "../ui/icons";
+import { formatTime } from "../../shared/sync-math";
 import { Brand } from "../ui/Logo";
 import { writeLocal } from "./storage";
 
@@ -36,30 +35,27 @@ export function Home() {
         <Brand />
       </header>
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-10 md:grid-cols-2">
+      <main className="mx-auto grid w-full max-w-5xl flex-1 content-center gap-12 px-4 py-12 md:grid-cols-[1.1fr_1fr] md:items-center">
         <section>
-          <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Watch YouTube together, in sync.</h1>
-          <p className="mt-4 max-w-md text-lg text-muted">
-            Make a private room, share the link, and everyone’s video plays, pauses and seeks together. Chat sits right beside it.
+          <h1 className="text-4xl font-semibold leading-[1.05] sm:text-5xl">Same second on every screen.</h1>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-muted">
+            Make a room, send the link, paste a YouTube video. Play, pause and seek happen for everyone at once, with chat beside it.
           </p>
 
           <form onSubmit={create} className="mt-8 max-w-md">
             <label htmlFor="room-name" className="text-sm text-muted">
-              Room name <span className="opacity-70">(optional)</span>
+              Room name, if you want one
             </label>
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1.5 flex gap-2">
               <input
                 id="room-name"
-                className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-base outline-none focus:border-link"
-                placeholder="Friday movie night"
+                className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2.5 text-base outline-none placeholder:text-muted/60 focus:border-signal"
+                placeholder="Friday film club"
                 value={name}
                 maxLength={60}
                 onChange={(e) => setName(e.target.value)}
               />
-              <button
-                className="rounded-full bg-fg px-5 py-2.5 font-medium text-bg transition hover:bg-white disabled:opacity-50"
-                disabled={busy}
-              >
+              <button className="rounded-md bg-signal px-5 py-2.5 font-semibold text-bg transition hover:brightness-110 disabled:opacity-50" disabled={busy}>
                 {busy ? "Creating…" : "Create room"}
               </button>
             </div>
@@ -68,39 +64,42 @@ export function Home() {
                 {error}
               </p>
             )}
+            <p className="mt-4 text-sm text-muted">No accounts. A room is deleted after 30 days with nobody in it.</p>
           </form>
-
-          <ul className="mt-10 space-y-3 text-sm text-muted">
-            <li className="flex items-center gap-3">
-              <Icon name="resync" className="text-fg" /> Playback stays within a fraction of a second, even after a reconnect.
-            </li>
-            <li className="flex items-center gap-3">
-              <Icon name="chat" className="text-fg" /> Replies, reactions and emoji in a live chat.
-            </li>
-            <li className="flex items-center gap-3">
-              <Icon name="link" className="text-fg" /> No accounts. Anyone with the link can join.
-            </li>
-          </ul>
         </section>
 
-        {/* A static preview of the room, so the page shows what you get. */}
-        <section aria-hidden="true" className="rounded-2xl border border-line bg-surface p-3 shadow-2xl">
-          <div className="grid aspect-video place-items-center rounded-xl bg-black">
-            <span className="grid h-16 w-16 place-items-center rounded-full bg-white/10">
-              <Icon name="play" size={34} />
-            </span>
-          </div>
-          <div className="mt-3 flex items-center justify-between px-1">
-            <div>
-              <p className="font-medium">Friday movie night</p>
-              <p className="flex items-center gap-1.5 text-sm text-muted">
-                <span className="pulse-dot inline-block h-2 w-2 rounded-full bg-live" /> In sync
-              </p>
-            </div>
-            <AvatarStack names={["Sam Rivera", "Priya N", "Jo", "Alex Kim"]} />
-          </div>
-        </section>
+        <SyncPair />
       </main>
     </div>
+  );
+}
+
+/** Two "screens" reading the same timecode. It is the product in one picture, and it really ticks. */
+function SyncPair() {
+  const [t, setT] = useState(724);
+  useEffect(() => {
+    const id = setInterval(() => setT((v) => v + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const screens = [
+    { who: "Laptop", cls: "" },
+    { who: "Phone", cls: "md:translate-x-10" },
+  ];
+  return (
+    <figure aria-label="Two screens showing the same time" className="space-y-3">
+      {screens.map((s) => (
+        <div key={s.who} className={`rounded-lg border border-line bg-surface p-3 ${s.cls}`}>
+          <div className="grid aspect-[16/7] place-items-center rounded-md bg-bg">
+            <span className="font-mono text-4xl font-medium tabular-nums tracking-tight sm:text-5xl">{formatTime(t)}</span>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between font-mono text-xs uppercase tracking-wider text-muted">
+            <span>{s.who}</span>
+            <span className="flex items-center gap-2">
+              <span className="lamp-breathe inline-block h-2 w-2 rounded-full bg-live" /> In sync
+            </span>
+          </div>
+        </div>
+      ))}
+    </figure>
   );
 }

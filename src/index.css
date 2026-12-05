@@ -1,20 +1,25 @@
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
 
-/* Design tokens: a layered near-black scale (video-site dark mode), one calm blue for links, one
-   brand gradient used only on the logo mark and the primary "live" accents. */
+/* Control-room palette: cool ink blacks, warm off-white text, and ONE signal colour (the amber of a
+   camera tally lamp) used for the primary action, selection and status. */
 @theme {
-  --color-bg: #0f0f0f;
-  --color-surface: #181818;
-  --color-raised: #272727;
-  --color-hover: #3a3a3a;
-  --color-line: #303030;
-  --color-fg: #f1f1f1;
-  --color-muted: #aaaaaa;
-  --color-link: #3ea6ff;
-  --color-live: #2ba640;
-  --color-warn: #f5b942;
-  --color-danger: #ff5a5f;
-  --font-sans: Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --color-bg: #0c0e11;
+  --color-surface: #13171c;
+  --color-raised: #1b2027;
+  --color-hover: #262d36;
+  --color-line: #272e37;
+  --color-fg: #e9e6df;
+  --color-muted: #8d96a3;
+  --color-signal: #ffb000;
+  --color-link: #ffc247;
+  --color-live: #3ddc84;
+  --color-warn: #ffb000;
+  --color-danger: #ff6159;
+  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 :root {
@@ -30,36 +35,45 @@ body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+}
+h1,
+h2 {
+  letter-spacing: -0.015em;
 }
 
 /* Visible keyboard focus everywhere, none for mouse. */
 :focus-visible {
-  outline: 2px solid var(--color-link);
+  outline: 2px solid var(--color-signal);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 4px;
+}
+::selection {
+  background: color-mix(in srgb, var(--color-signal) 35%, transparent);
 }
 
-/* Slim scrollbars like the big video sites. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #4a4a4a transparent;
+  scrollbar-color: #3a4350 transparent;
 }
 
-@keyframes pulse-dot {
+/* The tally lamp: steady when something is wrong, slow breathing while syncing. */
+@keyframes lamp {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 }
-.pulse-dot {
-  animation: pulse-dot 1.8s ease-in-out infinite;
+.lamp-breathe {
+  animation: lamp 1.6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pulse-dot,
+  .lamp-breathe,
   .animate-pulse {
     animation: none;
   }

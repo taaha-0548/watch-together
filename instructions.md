@@ -353,7 +353,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 |---|---|---|---|---|
 | CONN-01 | Uninitialized | Page load, no room ID in URL | No socket opened; no player created | Home screen |
 | CONN-02 | Invalid room link | Room ID fails format check | No socket opened | "Invalid link" screen with "Create room" |
-| CONN-03 | Join gate | Valid room ID, user hasn't clicked Join this session | No player playback; socket may be open read-only for member preview | Join click → CONN-04 |
+| CONN-03 | Join gate | Valid room ID, and this browser has not joined this room before (a refresh of a joined room skips the gate and rejoins with the saved name; "Leave" forgets it — decided with the user) | No player playback; socket may be open read-only for member preview | Join click → CONN-04 |
 | CONN-04 | Connecting | Join click / reconnect attempt | At most one live socket per tab | Open → CONN-05; fail → CONN-07 |
 | CONN-05 | Handshaking | Socket open, `hello` sent | No commands sent before `welcome` | `welcome` → CONN-06; `error` → CONN-09/10/11; timeout 10 s → CONN-07 |
 | CONN-06 | Connected | `welcome` received and applied | Local state == snapshot; clock calibration started (SYNC-01) | Any close → CONN-07 |
@@ -372,7 +372,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | ROOM-01 | Nonexistent | Never created | Connecting to an uncreated ID must not silently create a room (rooms are only created via `POST /api/rooms`) | CONN-11 |
 | ROOM-02 | Created, empty | `POST /api/rooms` | Settings, owner token hash, and empty playback persisted to SQLite before 201 is returned | First join → ROOM-03 |
 | ROOM-03 | Active | ≥1 member connected | All state mutations write SQLite before broadcast | Last member leaves → ROOM-04 |
-| ROOM-04 | Idle (no members) | Last socket closes | Playback forced to `paused` at current computed position (so a later joiner doesn't "resume" into a far future position); expiry alarm scheduled | Join → ROOM-03; alarm → ROOM-07 |
+| ROOM-04 | Idle (no members) | Last socket closes | After an 8 s grace window (so a page refresh does not pause a solo room), playback is forced to `paused` at the computed position (so a later joiner doesn't "resume" into a far future position); expiry alarm scheduled | Join → ROOM-03; alarm → ROOM-07 |
 | ROOM-05 | Woken from hibernation / evicted & restarted | Message after hibernation or eviction | In-memory state is rebuilt from SQLite + `getWebSockets()` + socket attachments in the constructor; no state lives only in memory | Continues as ROOM-03 |
 | ROOM-06 | Locked | Owner locks room | New joins rejected (CONN-09 with reason `locked`); existing members unaffected | Unlock → ROOM-03 |
 | ROOM-07 | Expired | Idle > 30 days (alarm) | All storage deleted (`deleteAll`), all alarms cleared | ROOM-01 |
@@ -383,7 +383,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | ID | State | Trigger | Invariant | Terminal outcome |
 |---|---|---|---|---|
 | MEM-01 | Joined | `hello` accepted | Member appears once in list; system line broadcast | — |
-| MEM-02 | Left | Socket close | Removed from list; if they were blocking "Wait for everyone", the wait is re-evaluated (SYNC-10) | — |
+| MEM-02 | Left | Socket close | Removed from the member list at once; the "left" system line waits 8 s and is skipped if the same person is back (refresh); if they were blocking "Wait for everyone", the wait is re-evaluated (SYNC-10) | — |
 | MEM-03 | Renamed | `rename` msg | Name validated (1–32 chars, trimmed); old messages keep the name they were sent with | — |
 | MEM-04 | Duplicate display name | Two members pick the same name | Both allowed; disambiguated by colour + short suffix in UI | — |
 | MEM-05 | Tab hidden / backgrounded | `visibilitychange` | Hidden members **do not** block Wait-for-everyone; only buffering/loading/ad-suspected do (decided, OPEN-03). On becoming visible: recalibrate + hard resync | — |

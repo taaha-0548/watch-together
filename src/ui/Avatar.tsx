@@ -10,15 +10,17 @@ export const initialsOf = (name: string): string => {
   const second = parts.length > 1 ? [...parts[parts.length - 1]!][0]! : "";
   return (first + second).toUpperCase();
 };
-export const nameColor = (key: string) => `hsl(${hueFor(key)} 70% 72%)`;
+export const nameColor = (key: string) => `hsl(${hueFor(key)} 55% 72%)`;
 
+/** A small square "channel tag" with the initials in mono, tinted per person. */
 export function Avatar({ name, size = 28, ring }: { name: string; size?: number; ring?: boolean }) {
+  const hue = hueFor(name);
   return (
     <span
       title={name}
       aria-label={name}
-      className={`inline-grid shrink-0 select-none place-items-center rounded-full font-medium text-white ${ring ? "ring-2 ring-bg" : ""}`}
-      style={{ width: size, height: size, fontSize: size * 0.4, background: `hsl(${hueFor(name)} 45% 38%)` }}
+      className={`inline-grid shrink-0 select-none place-items-center rounded-md font-mono font-medium ${ring ? "ring-2 ring-bg" : ""}`}
+      style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 30% 24%)`, color: `hsl(${hue} 60% 82%)` }}
     >
       {initialsOf(name)}
     </span>
@@ -31,12 +33,12 @@ export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number 
   return (
     <div className="flex items-center" aria-label={`${names.length} in the room`}>
       {shown.map((n, i) => (
-        <span key={`${n}-${i}`} className={i ? "-ml-2" : ""}>
+        <span key={`${n}-${i}`} className={i ? "-ml-1.5" : ""}>
           <Avatar name={n} size={28} ring />
         </span>
       ))}
       {extra > 0 && (
-        <span className="-ml-2 grid h-7 min-w-7 place-items-center rounded-full bg-raised px-1 text-xs ring-2 ring-bg">+{extra}</span>
+        <span className="-ml-1.5 grid h-7 min-w-7 place-items-center rounded-md bg-raised px-1 font-mono text-xs ring-2 ring-bg">+{extra}</span>
       )}
     </div>
   );

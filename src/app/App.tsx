@@ -15,7 +15,7 @@ export function App() {
         <main className="mx-auto max-w-md px-4 py-16 text-center">
           <h1 className="text-2xl font-semibold">That link doesn’t look right</h1>
           <p className="mt-2 text-muted">Check that you copied the whole room link, or start a new room.</p>
-          <a className="mt-6 inline-block rounded-full bg-fg px-5 py-2.5 font-medium text-bg" href="/">
+          <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-bg" href="/">
             Create a room
           </a>
         </main>
