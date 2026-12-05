@@ -1,0 +1,49 @@
+import { useRef } from "react";
+import { useRoom } from "./store";
+import type { RoomSession } from "./session";
+import { Icon } from "../ui/icons";
+
+/** Room settings (spec section 6). Only the owner sees the button; the server enforces it regardless. */
+export function SettingsDialog({ session, pillClass }: { session: RoomSession; pillClass: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const settings = useRoom((s) => s.settings);
+  const sel = "min-h-10 w-full rounded-md border border-line bg-bg px-3 text-sm";
+  return (
+    <>
+      <button className={pillClass} onClick={() => ref.current?.showModal()}>
+        <Icon name="settings" size={18} />
+        Settings
+      </button>
+      <dialog ref={ref} aria-labelledby="settings-title" className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-fg backdrop:bg-black/60">
+        <div className="flex items-center justify-between">
+          <h2 id="settings-title" className="text-lg font-semibold">
+            Room settings
+          </h2>
+          <button className="grid h-10 w-10 place-items-center rounded-md hover:bg-hover" aria-label="Close settings" onClick={() => ref.current?.close()}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className="mt-4 space-y-4">
+          <label className="block text-sm">
+            <span className="text-muted">Who can control playback and the queue</span>
+            <select className={`${sel} mt-1`} value={settings.control} onChange={(e) => session.updateSettings({ control: e.target.value as "everyone" | "owner" })}>
+              <option value="everyone">Everyone</option>
+              <option value="owner">Only me (the owner)</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted">Who can add to the queue</span>
+            <select className={`${sel} mt-1`} value={settings.queueAdd} onChange={(e) => session.updateSettings({ queueAdd: e.target.value as "everyone" | "owner" })}>
+              <option value="everyone">Everyone</option>
+              <option value="owner">Only me (the owner)</option>
+            </select>
+          </label>
+          <label className="flex min-h-10 items-center gap-3 text-sm">
+            <input type="checkbox" checked={settings.autoAdvance} onChange={(e) => session.updateSettings({ autoAdvance: e.target.checked })} />
+            Play the next queued video when one ends
+          </label>
+        </div>
+      </dialog>
+    </>
+  );
+}

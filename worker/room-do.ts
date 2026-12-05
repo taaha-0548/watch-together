@@ -6,16 +6,21 @@ import {
   HEARTBEAT_PONG,
   MAX_FRAME_CHARS,
   PROTOCOL_VERSION,
+  DEFAULT_SETTINGS,
   PlaybackSchema,
   QueueItemSchema,
+  SettingsSchema,
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
   type Member,
   type Playback,
+  type Settings,
   type QueueItem,
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
+import { metadata } from "./metadata";
+import { check, type Action } from "../shared/permissions";
 import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 import { CHAT_PAGE, ChatStore, TYPING_THROTTLE_MS, checkRate, ensureChatSchema } from "./chat-store";
@@ -79,6 +84,46 @@ export class RoomDO extends DurableObject<Env> {
     const raw = this.getMeta("playback");
     const parsed = raw ? PlaybackSchema.safeParse(JSON.parse(raw)) : null;
     return parsed?.success ? parsed.data : initialPlayback(Date.now());
+  }
+
+  private getSettings(): Settings {
+    const raw = this.getMeta("settings");
+    const parsed = raw ? SettingsSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : DEFAULT_SETTINGS;
+  }
+
+  /**
+   * Checked at processing time, so a settings change always applies to the very next command (PERM-03).
+   * @state PB-12 — a denied command leaves state unchanged; only the sender is told, and gets the current state to resync to.
+   * @state PERM-03 — the setting is read fresh on every message, never cached on the socket.
+   */
+  private allowed(ws: WebSocket, att: Attachment, action: Action): boolean {
+    const res = check(this.getSettings(), action, !!att.isOwner);
+    if (res.ok) return true;
+    send(ws, { type: "error", code: "forbidden", message: res.reason });
+    send(ws, { type: "playback", playback: this.getPlayback(), serverNow: Date.now() });
+    send(ws, { type: "queue", queue: this.getQueue() });
+    return false;
+  }
+
+  /**
+   * Fill in the title in the background.
+   * @state QUEUE-04 — the item is queued and playable at once, titled by its videoId while this runs.
+   * @state QUEUE-05 — on success the title is stored and the new list broadcast.
+   * @state QUEUE-06 — on failure nothing changes: the item stays, titled by its videoId.
+   */
+  private async fillTitle(itemId: string, videoId: string) {
+    const meta = await metadata.fetchMeta(videoId);
+    if (!meta) return;
+    const q = this.getQueue();
+    if (!q.some((i) => i.id === itemId)) return; // removed or already played meanwhile
+    const next = q.map((i) => (i.id === itemId ? { ...i, title: meta.title } : i));
+    try {
+      this.putQueue(next);
+    } catch {
+      return;
+    }
+    this.broadcast({ type: "queue", queue: next });
   }
 
   private getQueue(): QueueItem[] {
@@ -188,6 +233,7 @@ export class RoomDO extends DurableObject<Env> {
 
   /** QUEUE-01..03, 07, 08, 11. Everyone may edit the queue until Phase 4 adds the permission setting (PERM). */
   private handleQueue(ws: WebSocket, att: Attachment, msg: Extract<ClientMsgType, { type: `queue.${string}` }>) {
+    if (!this.allowed(ws, att, msg.type === "queue.add" ? "queue.add" : "queue.edit")) return;
     const q = this.getQueue();
     const by = { userId: att.userId, name: att.name };
     let next: QueueItem[];
@@ -199,6 +245,7 @@ export class RoomDO extends DurableObject<Env> {
       }
       next = res.queue;
       if (res.duplicate) send(ws, { type: "notice", text: "Already in the queue — added again" });
+      this.ctx.waitUntil(this.fillTitle(msg.id, msg.videoId));
     } else if (msg.type === "queue.remove") {
       // @state QUEUE-08 — removing never touches what is playing now; only the upcoming list changes.
       next = removeItem(q, msg.itemId);
@@ -297,6 +344,8 @@ export class RoomDO extends DurableObject<Env> {
         members: this.members(),
         playback: this.getPlayback(),
         queue: this.getQueue(),
+        settings: this.getSettings(),
+        isOwner: !!isOwner,
         serverNow: Date.now(),
         chat: history.messages,
         hasMoreChat: history.hasMore,
@@ -338,7 +387,7 @@ export class RoomDO extends DurableObject<Env> {
         const next = endPlayback(pb, now);
         if (next) {
           // @state PB-06 — auto-advance: the next queued video loads and starts; with an empty queue the room stays on the end.
-          const upcoming = takeItem(this.getQueue());
+          const upcoming = this.getSettings().autoAdvance ? takeItem(this.getQueue()) : null;
           const loaded = upcoming
             ? reducePlayback(next, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } })
             : null;
@@ -365,6 +414,20 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === "settings.update") {
+      // Only the owner changes settings (action "settings"); the change is persisted, then broadcast to everyone.
+      if (!this.allowed(ws, att, "settings")) return;
+      const next = SettingsSchema.parse({ ...this.getSettings(), ...msg.settings });
+      try {
+        this.putMeta("settings", JSON.stringify(next));
+      } catch {
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+        return;
+      }
+      this.broadcast({ type: "settings", settings: next });
+      return;
+    }
+
     if (msg.type === "queue.add" || msg.type === "queue.remove" || msg.type === "queue.move" || msg.type === "queue.playNow") {
       this.handleQueue(ws, att, msg);
       return;
@@ -373,6 +436,7 @@ export class RoomDO extends DurableObject<Env> {
     if (msg.type === "cmd") {
       // @state PB-10 — commands are applied one at a time in arrival order and there is deliberately no
       // baseSeq staleness rejection (decided OPEN-01): the later arrival wins and each applied change gets its own seq.
+      if (!this.allowed(ws, att, "playback")) return;
       const pb = this.getPlayback();
       const res = reducePlayback(pb, msg.cmd, { now: Date.now(), by: { userId: att.userId, name: att.name } });
       if (!res.ok) {

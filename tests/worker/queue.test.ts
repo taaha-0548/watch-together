@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { metadata } from "../../worker/metadata";
 import { QUEUE_LIMIT, addItem, moveItem, removeItem, takeItem } from "../../shared/queue";
 import type { QueueItem } from "../../shared/protocol";
 import { createRoom, join, sleep } from "./helpers";
@@ -52,6 +53,9 @@ describe("queue (pure)", () => {
 });
 
 describe("queue (room)", () => {
+  beforeEach(() => {
+    metadata.fetchMeta = async () => null; // never touch the network from tests
+  });
   async function setup() {
     const { body } = await createRoom();
     const a = await join(body.roomId, "Ann");

@@ -8,6 +8,7 @@ import { Icon } from "../ui/icons";
 import { Brand } from "../ui/Logo";
 import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from "./fullscreen";
 import { RoomSession } from "./session";
+import { SettingsDialog } from "./SettingsDialog";
 import { chipFor, playerNotice, useRoom } from "./store";
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -299,6 +300,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </form>
         <div className="ml-auto flex items-center gap-3 md:ml-0">
           <AvatarStack names={names} />
+          {state.isOwner && <SettingsDialog session={session} pillClass={pill} />}
           <button className={pill} onClick={share}>
             <Icon name={copied ? "check" : "link"} size={18} />
             {copied ? "Link copied" : "Share"}

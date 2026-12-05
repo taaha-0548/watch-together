@@ -77,7 +77,14 @@
       "QUEUE-07",
       "QUEUE-08",
       "QUEUE-11",
-      "PB-06"
+      "PB-06",
+      "QUEUE-04",
+      "QUEUE-05",
+      "QUEUE-06",
+      "PERM-01",
+      "PERM-02",
+      "PERM-03",
+      "PB-12"
     ]
   }
 }

@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg } from "../../shared/protocol";
+import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg, type Settings } from "../../shared/protocol";
 import { expectedPosition } from "../../shared/sync-math";
 import { getClientId, readLocal } from "../app/storage";
 import * as chat from "../chat/chat-state";
@@ -157,7 +157,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -190,6 +190,9 @@ export class RoomSession {
         break;
       case "queue":
         store.set({ queue: m.queue });
+        break;
+      case "settings":
+        store.set({ settings: m.settings });
         break;
       case "notice":
         store.set({ toast: m.text });
@@ -229,6 +232,9 @@ export class RoomSession {
   }
   send(msg: ClientMsg) {
     this.connector.send(msg);
+  }
+  updateSettings(settings: Partial<Settings>) {
+    this.connector.send({ type: "settings.update", settings });
   }
   /** Queue (QUEUE-*): every action names items by id, never by position. */
   queueAdd(videoId: string, startAt?: number) {

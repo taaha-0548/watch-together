@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Member, Playback, QueueItem } from "../../shared/protocol";
+import { DEFAULT_SETTINGS, type Member, type Playback, type QueueItem, type Settings } from "../../shared/protocol";
 import { initialChat, type ChatState } from "../chat/chat-state";
 import type { ConnState } from "./connection";
 
@@ -18,6 +18,7 @@ interface RoomStore {
   members: Member[];
   playback: Playback | null;
   queue: QueueItem[];
+  settings: Settings;
   /** System lines (joins, play/pause...). Chat itself lives in `chat`. */
   lines: LogLine[];
   chat: ChatState;
@@ -41,6 +42,7 @@ export const useRoom = create<RoomStore>((set) => ({
   members: [],
   playback: null,
   queue: [],
+  settings: DEFAULT_SETTINGS,
   lines: [],
   chat: initialChat(),
   userId: null,
