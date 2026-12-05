@@ -1,8 +1,12 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, beforeEach } from "vitest";
 import { check } from "../../shared/permissions";
 import { DEFAULT_SETTINGS, PROTOCOL_VERSION } from "../../shared/protocol";
 import { metadata, parseOEmbed } from "../../worker/metadata";
-import { connect, createRoom, join, sleep } from "./helpers";
+import { connect, createRoom, join, sleep, stubFor } from "./helpers";
+
+const deadlines = (roomId: string) =>
+  runInDurableObject(stubFor(roomId), (_i, state) => state.storage.sql.exec<{ kind: string }>("SELECT kind FROM deadlines").toArray());
 
 const A = "aaaaaaaaaaa", B = "bbbbbbbbbbb";
 const owner = { ...DEFAULT_SETTINGS, control: "owner" as const, queueAdd: "owner" as const };
@@ -121,5 +125,76 @@ describe("settings and titles (room)", () => {
     send(o, { type: "player", state: "ended", videoId: A });
     const pb = await o.nextOf("playback");
     expect(pb.playback).toMatchObject({ videoId: A, status: "paused", cause: "ended" });
+  });
+});
+
+describe("unplayable video (room)", () => {
+  beforeEach(() => {
+    metadata.fetchMeta = async () => null;
+  });
+  const send = (c: { ws: WebSocket | null }, msg: object) => c.ws!.send(JSON.stringify(msg));
+
+  async function roomWithBrokenVideo(queued: boolean) {
+    const { body } = await createRoom();
+    const a = await join(body.roomId, "Ann");
+    const b = await join(body.roomId, "Bo");
+    send(a, { type: "cmd", cmd: { name: "load", videoId: A } });
+    await a.nextOf("playback");
+    if (queued) {
+      send(a, { type: "queue.add", id: "item-skip-01", videoId: B });
+      await a.nextOf("queue");
+    }
+    a.drain();
+    b.drain();
+    return { body, a, b };
+  }
+
+  it("[PLY-09] an error report pauses the room and shows everyone the reason; further reports for that video are ignored", async () => {
+    const { a, b } = await roomWithBrokenVideo(false);
+    send(a, { type: "player", state: "error", videoId: A, code: 101 });
+    const u = await b.nextOf("unplayable");
+    expect(u.unplayable).toMatchObject({ videoId: A, code: 101, skipInMs: null });
+    expect(u.unplayable!.reason).toMatch(/doesn’t allow it to play outside YouTube/);
+    const pb = await a.nextOf("playback");
+    expect(pb.playback.status).toBe("paused");
+    b.drain();
+    send(b, { type: "player", state: "error", videoId: A, code: 101 });
+    await sleep(100);
+    expect(b.drain().filter((m) => m.type === "unplayable" || m.type === "playback")).toEqual([]);
+  });
+
+  it("[QUEUE-09] with something queued the card counts down and, when nobody stays, the room moves to the next video", async () => {
+    const { body, a } = await roomWithBrokenVideo(true);
+    send(a, { type: "player", state: "error", videoId: A, code: 100 });
+    const u = await a.nextOf("unplayable");
+    expect(u.unplayable!.skipInMs).toBeGreaterThan(3000);
+    await runInDurableObject(stubFor(body.roomId), (_i, state) => {
+      state.storage.sql.exec("UPDATE deadlines SET at = 1 WHERE kind = 'skip'");
+    });
+    await runDurableObjectAlarm(stubFor(body.roomId));
+    expect((await a.nextOf("unplayable")).unplayable).toBeNull();
+    expect((await a.nextOf("queue")).queue).toEqual([]);
+    expect((await a.nextOf("playback")).playback).toMatchObject({ videoId: B, status: "playing" });
+  });
+
+  it("[QUEUE-09] pressing Stay cancels the skip: the alarm no longer moves the room", async () => {
+    const { body, a, b } = await roomWithBrokenVideo(true);
+    send(a, { type: "player", state: "error", videoId: A, code: 100 });
+    await a.nextOf("unplayable");
+    send(b, { type: "stay" });
+    expect((await a.nextOf("unplayable")).unplayable!.skipInMs).toBeNull();
+    expect((await deadlines(body.roomId)).some((d) => d.kind === "skip")).toBe(false);
+    a.drain();
+    await runDurableObjectAlarm(stubFor(body.roomId));
+    await sleep(100);
+    expect(a.drain().filter((m) => m.type === "playback")).toEqual([]);
+  });
+
+  it("[PLY-09] loading a new video clears the card", async () => {
+    const { a } = await roomWithBrokenVideo(false);
+    send(a, { type: "player", state: "error", videoId: A, code: 2 });
+    await a.nextOf("unplayable");
+    send(a, { type: "cmd", cmd: { name: "load", videoId: B } });
+    expect((await a.nextOf("unplayable")).unplayable).toBeNull();
   });
 });

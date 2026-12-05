@@ -9,6 +9,7 @@ import { Brand } from "../ui/Logo";
 import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from "./fullscreen";
 import { RoomSession } from "./session";
 import { SettingsDialog } from "./SettingsDialog";
+import { ErrorCard } from "./ErrorCard";
 import { chipFor, playerNotice, useRoom } from "./store";
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -335,6 +336,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                   <span className="block text-sm text-muted">Your browser needs one click before it plays sound.</span>
                 </span>
               </button>
+            )}
+            {state.unplayable && state.unplayable.videoId === state.playback?.videoId && (
+              <ErrorCard session={session} u={state.unplayable} hasQueue={state.queue.length > 0} />
             )}
             {notice === "empty" && (
               <div className="absolute inset-0 z-10 grid place-items-center bg-black p-4 text-center">

@@ -61,6 +61,7 @@ export function loadYouTubeApi(timeoutMs = 15_000): Promise<void> {
 export interface PlayerEvents {
   onState(state: number): void;
   onRate(rate: number): void;
+  onError(code: number): void;
 }
 
 /** Creates the player from a <div> (not by wrapping an existing iframe). */
@@ -98,6 +99,7 @@ export function createYouTubePlayer(el: HTMLElement, ev: PlayerEvents): Promise<
         },
         onStateChange: (e: { data: number }) => ev.onState(e.data),
         onPlaybackRateChange: (e: { data: number }) => ev.onRate(e.data),
+        onError: (e: { data: number }) => ev.onError(e.data),
       },
     });
     void YT_STATE;

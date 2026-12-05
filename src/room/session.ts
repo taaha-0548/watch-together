@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg, type Settings } from "../../shared/protocol";
+import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg, type Settings, type Unplayable } from "../../shared/protocol";
 import { expectedPosition } from "../../shared/sync-math";
 import { getClientId, readLocal } from "../app/storage";
 import * as chat from "../chat/chat-state";
@@ -111,6 +111,7 @@ export class RoomSession {
     const player = await createYouTubePlayer(el, {
       onState: (s) => this.engine?.onPlayerState(s),
       onRate: (r) => this.engine?.onRateChange(r),
+      onError: (code) => this.reportPlayerError(code),
     });
     if (this.disposed || gen !== this.attachGen) {
       player.destroy();
@@ -157,7 +158,7 @@ export class RoomSession {
     const store = useRoom.getState();
     switch (m.type) {
       case "welcome":
-        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, isOwner: m.isOwner, userId: m.userId });
+        store.set({ roomName: m.roomName, members: m.members, playback: m.playback, queue: m.queue, settings: m.settings, unplayable: this.toLocalUnplayable(m.unplayable), isOwner: m.isOwner, userId: m.userId });
         store.updateChat((c) => chat.onWelcome(c, m.chat, m.hasMoreChat));
         // CHAT-04: bubbles that were pending while disconnected are resent once, with the same ids.
         for (const id of chat.pendingIds(useRoom.getState().chat)) this.resendChat(id);
@@ -193,6 +194,9 @@ export class RoomSession {
         break;
       case "settings":
         store.set({ settings: m.settings });
+        break;
+      case "unplayable":
+        store.set({ unplayable: this.toLocalUnplayable(m.unplayable) });
         break;
       case "notice":
         store.set({ toast: m.text });
@@ -232,6 +236,21 @@ export class RoomSession {
   }
   send(msg: ClientMsg) {
     this.connector.send(msg);
+  }
+  /** PLY-09: tell the server once per video; it decides what happens to the room. */
+  private erroredVideo: string | null = null;
+  private reportPlayerError(code: number) {
+    const videoId = useRoom.getState().playback?.videoId;
+    if (!videoId || this.erroredVideo === videoId) return;
+    this.erroredVideo = videoId;
+    this.connector.send({ type: "player", state: "error", videoId, code });
+  }
+  private toLocalUnplayable(u: Unplayable | null) {
+    return u ? { videoId: u.videoId, code: u.code, reason: u.reason, skipAt: u.skipInMs === null ? null : Date.now() + u.skipInMs } : null;
+  }
+  /** Stay on the broken video's card instead of skipping (QUEUE-09). */
+  stay() {
+    this.connector.send({ type: "stay" });
   }
   updateSettings(settings: Partial<Settings>) {
     this.connector.send({ type: "settings.update", settings });

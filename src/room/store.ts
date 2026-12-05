@@ -19,6 +19,8 @@ interface RoomStore {
   playback: Playback | null;
   queue: QueueItem[];
   settings: Settings;
+  /** The current video cannot play (PLY-09); skipAt is a local Date.now() deadline. */
+  unplayable: { videoId: string; code: number; reason: string; skipAt: number | null } | null;
   /** System lines (joins, play/pause...). Chat itself lives in `chat`. */
   lines: LogLine[];
   chat: ChatState;
@@ -43,6 +45,7 @@ export const useRoom = create<RoomStore>((set) => ({
   playback: null,
   queue: [],
   settings: DEFAULT_SETTINGS,
+  unplayable: null,
   lines: [],
   chat: initialChat(),
   userId: null,

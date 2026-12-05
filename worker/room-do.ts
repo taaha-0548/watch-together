@@ -9,6 +9,7 @@ import {
   DEFAULT_SETTINGS,
   PlaybackSchema,
   QueueItemSchema,
+  type Unplayable,
   SettingsSchema,
   type ChatRejectCode,
   type ClientMsg as ClientMsgType,
@@ -20,6 +21,7 @@ import {
   type ServerMsg,
 } from "../shared/protocol";
 import { metadata } from "./metadata";
+import { AUTO_SKIP_MS, describePlayerError } from "../shared/player-errors";
 import { check, type Action } from "../shared/permissions";
 import { addItem, moveItem, removeItem, takeItem } from "../shared/queue";
 import { endPlayback, freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
@@ -124,6 +126,24 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
     this.broadcast({ type: "queue", queue: next });
+  }
+
+  /** The current video cannot play (PLY-09). Stored as {videoId, code, skipAt}; the card the clients show is derived from it. */
+  private getUnplayable(): { videoId: string; code: number; skipAt: number | null } | null {
+    const raw = this.getMeta("unplayable");
+    return raw ? (JSON.parse(raw) as { videoId: string; code: number; skipAt: number | null }) : null;
+  }
+  private unplayableView(now: number): Unplayable | null {
+    const u = this.getUnplayable();
+    if (!u || u.videoId !== this.getPlayback().videoId) return null;
+    return { videoId: u.videoId, code: u.code, reason: describePlayerError(u.code), skipInMs: u.skipAt === null ? null : Math.max(0, u.skipAt - now) };
+  }
+  /** A new load replaces whatever was wrong with the old video. */
+  private async clearUnplayable() {
+    if (!this.getUnplayable()) return;
+    this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'unplayable'");
+    await this.clearDeadline("skip");
+    this.broadcast({ type: "unplayable", unplayable: null });
   }
 
   private getQueue(): QueueItem[] {
@@ -264,6 +284,7 @@ export class RoomDO extends DurableObject<Env> {
         send(ws, { type: "error", code: "storage-failed", message: "Couldn’t do that. Try again.", retryable: true });
         return;
       }
+      void this.clearUnplayable();
       this.broadcast({ type: "queue", queue: taken.rest });
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       this.broadcast({ type: "system", text: `${att.name} played ${taken.item.title}`, t: Date.now() });
@@ -345,6 +366,7 @@ export class RoomDO extends DurableObject<Env> {
         playback: this.getPlayback(),
         queue: this.getQueue(),
         settings: this.getSettings(),
+        unplayable: this.unplayableView(Date.now()),
         isOwner: !!isOwner,
         serverNow: Date.now(),
         chat: history.messages,
@@ -382,6 +404,25 @@ export class RoomDO extends DurableObject<Env> {
           /* non-fatal: the clamp simply stays disabled */
         }
       }
+      if (msg.state === "error" && msg.videoId === pb.videoId && msg.code !== undefined) {
+        // @state QUEUE-09 — the current video cannot play: the room pauses, everyone sees the card, and with something queued
+        // the room moves on after 5 s unless someone presses Stay. Later reports for the same video change nothing (report once).
+        if (this.getUnplayable()?.videoId === pb.videoId) return;
+        const now = Date.now();
+        const skipAt = this.getSettings().autoAdvance && this.getQueue().length > 0 ? now + AUTO_SKIP_MS : null;
+        const frozen = freezePlayback(pb, now);
+        try {
+          this.persistPlayback(frozen);
+          this.putMeta("unplayable", JSON.stringify({ videoId: pb.videoId, code: msg.code, skipAt }));
+        } catch {
+          return;
+        }
+        if (skipAt !== null) void this.setDeadline("skip", skipAt);
+        if (frozen !== pb) this.broadcast({ type: "playback", playback: frozen, serverNow: now });
+        this.broadcast({ type: "unplayable", unplayable: this.unplayableView(now) });
+        this.broadcast({ type: "system", text: `Can’t play this video: ${describePlayerError(msg.code)}`, t: now });
+        return;
+      }
       if (msg.state === "ended" && msg.videoId === pb.videoId) {
         const now = Date.now();
         const next = endPlayback(pb, now);
@@ -411,6 +452,20 @@ export class RoomDO extends DurableObject<Env> {
           }
         }
       }
+      return;
+    }
+
+    if (msg.type === "stay") {
+      const u = this.getUnplayable();
+      if (!u || u.skipAt === null) return;
+      try {
+        this.putMeta("unplayable", JSON.stringify({ ...u, skipAt: null }));
+      } catch {
+        return;
+      }
+      void this.clearDeadline("skip");
+      this.broadcast({ type: "unplayable", unplayable: this.unplayableView(Date.now()) });
+      this.broadcast({ type: "system", text: `${att.name} chose to stay on this video`, t: Date.now() });
       return;
     }
 
@@ -451,6 +506,7 @@ export class RoomDO extends DurableObject<Env> {
         send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
         return;
       }
+      if (msg.cmd.name === "load") void this.clearUnplayable();
       // ... then broadcast (ROOM-03).
       this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
       if (res.system) this.broadcast({ type: "system", text: res.system, t: Date.now() });
@@ -577,6 +633,29 @@ export class RoomDO extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = ?", `leftname:${userId}`);
         const stillHere = this.members().some((m) => m.userId === userId);
         if (!stillHere) this.broadcast({ type: "system", text: `${name} left`, t: now });
+      }
+      if (kind === "skip") {
+        // @state QUEUE-09 — nobody pressed Stay: move to the next queued video.
+        this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'skip'");
+        const u = this.getUnplayable();
+        const pb = this.getPlayback();
+        const upcoming = takeItem(this.getQueue());
+        if (u && u.videoId === pb.videoId && u.skipAt !== null && upcoming) {
+          const res = reducePlayback(pb, { name: "load", videoId: upcoming.item.videoId, startAt: upcoming.item.startAt }, { now, by: { userId: "queue", name: "Queue" } });
+          if (res.ok) {
+            try {
+              this.putQueue(upcoming.rest);
+              this.persistPlayback(res.playback);
+              this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'unplayable'");
+            } catch {
+              continue;
+            }
+            this.broadcast({ type: "unplayable", unplayable: null });
+            this.broadcast({ type: "queue", queue: upcoming.rest });
+            this.broadcast({ type: "playback", playback: res.playback, serverNow: now });
+            this.broadcast({ type: "system", text: `Skipped to: ${upcoming.item.title}`, t: now });
+          }
+        }
       }
       if (kind === "idle-freeze") {
         this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'idle-freeze'");

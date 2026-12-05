@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -78,6 +78,16 @@ export const SettingsSchema = z.object({
 export type Settings = z.infer<typeof SettingsSchema>;
 export const DEFAULT_SETTINGS: Settings = { control: "everyone", queueAdd: "everyone", autoAdvance: true };
 
+// ---- unplayable current video (PLY-09 / QUEUE-09) -----------------------------
+export const UnplayableSchema = z.object({
+  videoId: z.string(),
+  code: z.number().int(),
+  reason: z.string(),
+  /** Milliseconds until the room moves on by itself; null = staying (or nothing queued). */
+  skipInMs: z.number().nullable(),
+});
+export type Unplayable = z.infer<typeof UnplayableSchema>;
+
 // ---- playback (server-authoritative, section 4.1) -------------------------
 export const PlaybackSchema = z.object({
   videoId: z.string().nullable(),
@@ -118,7 +128,9 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cmd"), cmd: CmdBody }),
   z.object({
     type: z.literal("player"),
-    state: z.enum(["ready", "loading", "buffering", "playing", "ended"]),
+    state: z.enum(["ready", "loading", "buffering", "playing", "ended", "error"]),
+    /** YouTube onError code, with state "error". */
+    code: z.number().int().optional(),
     videoId: z.string().optional(),
     duration: z.number().finite().positive().optional(),
   }),
@@ -129,6 +141,8 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.history"), beforeSeq: z.number().int() }),
   z.object({ type: z.literal("typing") }),
   z.object({ type: z.literal("rename"), name: NameSchema }),
+  /** "Stay" on the error card: cancel the automatic skip. */
+  z.object({ type: z.literal("stay") }),
   z.object({ type: z.literal("settings.update"), settings: SettingsSchema.partial() }),
   z.object({ type: z.literal("queue.add"), id: ChatIdSchema, videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
   z.object({ type: z.literal("queue.remove"), itemId: ChatIdSchema }),
@@ -153,6 +167,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
     playback: PlaybackSchema,
     queue: z.array(QueueItemSchema),
     settings: SettingsSchema,
+    unplayable: UnplayableSchema.nullable(),
     isOwner: z.boolean(),
     serverNow: z.number(),
     chat: z.array(ChatMessageSchema),
@@ -165,6 +180,7 @@ export const ServerMsg = z.discriminatedUnion("type", [
   /** Whole list, replaced on every change (QUEUE-07). */
   z.object({ type: z.literal("queue"), queue: z.array(QueueItemSchema) }),
   z.object({ type: z.literal("settings"), settings: SettingsSchema }),
+  z.object({ type: z.literal("unplayable"), unplayable: UnplayableSchema.nullable() }),
   /** A plain message for the person who acted (not an error), e.g. QUEUE-03. */
   z.object({ type: z.literal("notice"), text: z.string() }),
   z.object({ type: z.literal("chat.msg"), message: ChatMessageSchema }),
