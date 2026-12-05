@@ -1,40 +1,20 @@
-import { ClientMsg, ServerMsg } from "../../shared/protocol";
+import type { SocketLike } from "./connector";
 
-/**
- * Hand-written WebSocket wrapper instead of `partysocket`.
- * Why: partysocket buffers and replays outgoing messages across reconnects by
- * default, which CONN-07 forbids for playback commands. Phase 1 has no reconnect;
- * Phase 2 adds backoff + jitter here.
- */
-export interface RoomSocket {
-  send(msg: ClientMsg): void;
-  close(): void;
-}
-
-export interface SocketHandlers {
-  onOpen(): void;
-  onMessage(msg: ServerMsg): void;
-  onClose(code: number): void;
-}
-
-export function connectRoom(roomId: string, h: SocketHandlers): RoomSocket {
+/** Thin adapter from the browser WebSocket to the connector's SocketLike. */
+export function openRoomSocket(roomId: string): SocketLike {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${scheme}://${location.host}/ws/${roomId}`);
-  ws.onopen = () => h.onOpen();
-  ws.onmessage = (e) => {
-    if (typeof e.data !== "string") return;
-    try {
-      const parsed = ServerMsg.safeParse(JSON.parse(e.data));
-      if (parsed.success) h.onMessage(parsed.data);
-    } catch {
-      /* ignore malformed frames */
-    }
-  };
-  ws.onclose = (e) => h.onClose(e.code);
-  return {
-    send: (msg) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  const sock: SocketLike = {
+    send: (data) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
     },
-    close: () => ws.close(1000),
+    close: (code) => ws.close(code === 1000 || (code && code >= 3000) ? code : undefined),
+    onopen: null,
+    onmessage: null,
+    onclose: null,
   };
+  ws.onopen = () => sock.onopen?.();
+  ws.onmessage = (e) => sock.onmessage?.({ data: e.data });
+  ws.onclose = (e) => sock.onclose?.({ code: e.code });
+  return sock;
 }

@@ -2,21 +2,28 @@ import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE,
   ClientMsg,
+  HEARTBEAT_PING,
+  HEARTBEAT_PONG,
   MAX_FRAME_CHARS,
   PROTOCOL_VERSION,
+  PlaybackSchema,
   type Member,
+  type Playback,
   type Preview,
   type ServerMsg,
 } from "../shared/protocol";
+import { freezePlayback, initialPlayback, reducePlayback } from "../shared/playback";
 
-
-/** Per-socket data kept via serializeAttachment (limit 16,384 bytes; we use ~100). */
+/** Per-socket data kept via serializeAttachment (limit 16,384 bytes; we use ~150). */
 interface Attachment {
   userId: string;
   name: string;
   clientId: string;
+  /** Set right before we close a socket because the same client connected again (CONN-13). */
+  replaced?: boolean;
 }
 
+const EXPIRY_MS = 30 * 24 * 3600 * 1000; // idle rooms are deleted after 30 days
 const send = (ws: WebSocket, msg: ServerMsg) => ws.send(JSON.stringify(msg));
 
 export class RoomDO extends DurableObject<Env> {
@@ -24,23 +31,54 @@ export class RoomDO extends DurableObject<Env> {
     super(ctx, env);
     // Minimal constructor work: it re-runs after every hibernation wake-up.
     // All state lives in SQLite + socket attachments, never only in memory.
-    ctx.blockConcurrencyWhile(async () => {
-      this.ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-      );
-    });
+    ctx.blockConcurrencyWhile(async () => this.ensureSchema());
+    // Heartbeat answered by the runtime without waking the object (CONN-14 client side).
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG));
+  }
+
+  // ---- storage helpers ----------------------------------------------------
+  private ensureSchema() {
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    // Every timed behaviour is a row here; one alarm is scheduled for the earliest (assumption 3).
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS deadlines (kind TEXT PRIMARY KEY, at INTEGER NOT NULL)");
   }
 
   private getMeta(key: string): string | null {
-    const rows = this.ctx.storage.sql
-      .exec<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)
-      .toArray();
+    const rows = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM meta WHERE key = ?", key).toArray();
     return rows[0]?.value ?? null;
+  }
+  private putMeta(key: string, value: string) {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value);
   }
 
   // @state ROOM-01
   private isCreated(): boolean {
     return this.getMeta("owner_hash") !== null;
+  }
+
+  private getPlayback(): Playback {
+    const raw = this.getMeta("playback");
+    const parsed = raw ? PlaybackSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : initialPlayback(Date.now());
+  }
+
+  /** @state ROOM-08 — a throwing write means the caller must not broadcast. */
+  private persistPlayback(pb: Playback) {
+    this.putMeta("playback", JSON.stringify(pb));
+  }
+
+  private async setDeadline(kind: string, at: number) {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO deadlines (kind, at) VALUES (?, ?)", kind, at);
+    await this.scheduleAlarm();
+  }
+  private async clearDeadline(kind: string) {
+    this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = ?", kind);
+    await this.scheduleAlarm();
+  }
+  private async scheduleAlarm() {
+    const row = this.ctx.storage.sql.exec<{ at: number }>("SELECT MIN(at) AS at FROM deadlines").toArray()[0];
+    if (row?.at) await this.ctx.storage.setAlarm(row.at);
+    else await this.ctx.storage.deleteAlarm();
   }
 
   /**
@@ -50,16 +88,12 @@ export class RoomDO extends DurableObject<Env> {
   async init(roomName: string, ownerHash: string): Promise<boolean> {
     if (this.isCreated()) return false; // never overwrite an existing room
     this.ctx.storage.transactionSync(() => {
-      const put = (k: string, v: string) =>
-        this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-          k,
-          v,
-        );
-      put("room_name", roomName);
-      put("owner_hash", ownerHash);
-      put("created_at", String(Date.now()));
+      this.putMeta("room_name", roomName);
+      this.putMeta("owner_hash", ownerHash);
+      this.putMeta("created_at", String(Date.now()));
+      this.persistPlayback(initialPlayback(Date.now()));
     });
+    await this.setDeadline("expire", Date.now() + EXPIRY_MS); // empty rooms expire too
     return true;
   }
 
@@ -104,7 +138,7 @@ export class RoomDO extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       const a = this.attachment(ws);
-      if (a) out.push({ userId: a.userId, name: a.name });
+      if (a && !a.replaced) out.push({ userId: a.userId, name: a.name });
     }
     return out;
   }
@@ -112,7 +146,8 @@ export class RoomDO extends DurableObject<Env> {
   private broadcast(msg: ServerMsg, exclude?: WebSocket) {
     const data = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws !== exclude && this.attachment(ws)) ws.send(data);
+      const a = this.attachment(ws);
+      if (ws !== exclude && a && !a.replaced) ws.send(data);
     }
   }
 
@@ -135,40 +170,96 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
     const msg = parsed.data;
+
+    if (msg.type === "ping") {
+      // Clock sync (spec 4.3): answered even before hello.
+      send(ws, { type: "pong", t0: msg.t0, serverTime: Date.now() });
+      return;
+    }
+
     const att = this.attachment(ws);
 
     if (msg.type === "hello") {
       // @state CONN-12 — protocol version gate; no partial operation.
       if (msg.v !== PROTOCOL_VERSION) {
-        send(ws, {
-          type: "error",
-          code: "version-mismatch",
-          message: "Update available — reload",
-        });
+        send(ws, { type: "error", code: "version-mismatch", message: "Update available — reload" });
         ws.close(CLOSE.versionMismatch, "version-mismatch");
         return;
       }
-      const userId = att?.userId ?? crypto.randomUUID();
-      ws.serializeAttachment({
-        userId,
-        name: msg.name,
-        clientId: msg.clientId,
-      } satisfies Attachment);
+      let userId = att?.userId ?? crypto.randomUUID();
+      let replacedSomeone = false;
+      // @state CONN-13 — one presence per clientId: the newest socket replaces older ones.
+      for (const other of this.ctx.getWebSockets()) {
+        if (other === ws) continue;
+        const oa = this.attachment(other);
+        if (oa && !oa.replaced && oa.clientId === msg.clientId) {
+          userId = oa.userId; // keep a stable identity across the swap
+          replacedSomeone = true;
+          other.serializeAttachment({ ...oa, replaced: true } satisfies Attachment);
+          other.close(CLOSE.replaced, "replaced");
+        }
+      }
+      ws.serializeAttachment({ userId, name: msg.name, clientId: msg.clientId } satisfies Attachment);
+      // @state ROOM-03 — someone is here: cancel the idle-expiry deadline.
+      await this.clearDeadline("expire");
       send(ws, {
         type: "welcome",
         v: PROTOCOL_VERSION,
         userId,
         roomName: this.getMeta("room_name") ?? "",
         members: this.members(),
+        playback: this.getPlayback(),
+        serverNow: Date.now(),
       });
       this.broadcast({ type: "members", members: this.members() }, ws);
+      if (!replacedSomeone) {
+        // @state MEM-01 — appears once in the list; system line broadcast.
+        this.broadcast({ type: "system", text: `${msg.name} joined`, t: Date.now() }, ws);
+      }
       return;
     }
 
-    if (!att) {
+    if (!att || att.replaced) {
       send(ws, { type: "error", code: "no-hello", message: "Send hello first" });
       return;
     }
+
+    if (msg.type === "player") {
+      const pb = this.getPlayback();
+      // Duration is only trusted for the video that is currently loaded (PB-03 clamp).
+      if (msg.state === "ready" && msg.duration && msg.videoId === pb.videoId && pb.duration !== msg.duration) {
+        try {
+          this.persistPlayback({ ...pb, duration: msg.duration });
+        } catch {
+          /* non-fatal: the clamp simply stays disabled */
+        }
+      }
+      return;
+    }
+
+    if (msg.type === "cmd") {
+      // @state PB-10 — commands are applied one at a time in arrival order and there is deliberately no
+      // baseSeq staleness rejection (decided OPEN-01): the later arrival wins and each applied change gets its own seq.
+      const pb = this.getPlayback();
+      const res = reducePlayback(pb, msg.cmd, { now: Date.now(), by: { userId: att.userId, name: att.name } });
+      if (!res.ok) {
+        send(ws, { type: "error", code: "rejected", message: res.reason });
+        return;
+      }
+      if (!res.changed) return; // duplicate command: nothing to broadcast (prevents ping-pong)
+      try {
+        this.persistPlayback(res.playback); // write first ...
+      } catch {
+        // @state ROOM-08 — mutation not broadcast, state unchanged, sender can retry.
+        send(ws, { type: "error", code: "storage-failed", message: "Couldn’t save that. Try again.", retryable: true });
+        return;
+      }
+      // ... then broadcast (ROOM-03).
+      this.broadcast({ type: "playback", playback: res.playback, serverNow: Date.now() });
+      if (res.system) this.broadcast({ type: "system", text: res.system, t: Date.now() });
+      return;
+    }
+
     // msg.type === "echo"
     this.broadcast({
       type: "echo",
@@ -178,6 +269,24 @@ export class RoomDO extends DurableObject<Env> {
     });
   }
 
+  private async onSocketGone(ws: WebSocket) {
+    const att = this.attachment(ws);
+    if (att?.replaced) return; // a newer socket for the same client already took over
+    this.broadcast({ type: "members", members: this.members(ws) }, ws);
+    if (att) this.broadcast({ type: "system", text: `${att.name} left`, t: Date.now() }, ws);
+    if (this.members(ws).length === 0) {
+      // @state ROOM-04 — idle: freeze at the computed position so a later joiner doesn't
+      // "resume" into the far future, and schedule the 30-day expiry.
+      try {
+        const pb = this.getPlayback();
+        this.persistPlayback(freezePlayback(pb, Date.now()));
+      } catch {
+        /* storage hiccup: the next join still gets a valid (if stale) snapshot */
+      }
+      await this.setDeadline("expire", Date.now() + EXPIRY_MS);
+    }
+  }
+
   async webSocketClose(ws: WebSocket, code: number) {
     // Reply to complete the closing handshake (doc: skip reserved codes).
     if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) {
@@ -185,11 +294,31 @@ export class RoomDO extends DurableObject<Env> {
     } else {
       ws.close();
     }
-    this.broadcast({ type: "members", members: this.members(ws) }, ws);
+    await this.onSocketGone(ws);
   }
 
   async webSocketError(ws: WebSocket) {
     ws.close();
-    this.broadcast({ type: "members", members: this.members(ws) }, ws);
+    await this.onSocketGone(ws);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const due = this.ctx.storage.sql
+      .exec<{ kind: string }>("SELECT kind FROM deadlines WHERE at <= ?", now)
+      .toArray()
+      .map((r) => r.kind);
+    if (due.includes("expire")) {
+      if (this.members().length === 0) {
+        // @state ROOM-07 — idle > 30 days: delete everything, including alarms.
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+        // This instance can outlive the wipe: give it empty tables so the next request sees ROOM-01, not a crash.
+        this.ensureSchema();
+        return;
+      }
+      this.ctx.storage.sql.exec("DELETE FROM deadlines WHERE kind = 'expire'");
+    }
+    await this.scheduleAlarm();
   }
 }

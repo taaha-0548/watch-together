@@ -363,7 +363,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | CONN-10 | Kicked | Owner kicks this member | Server closes with reason `kicked`; client must not auto-reconnect | "You were removed" screen |
 | CONN-11 | Room gone | Room expired/deleted (ROOM-07) | No auto-reconnect | "Room no longer exists" + "Create new room" |
 | CONN-12 | Version mismatch | Client protocol version ≠ server | No partial operation | "Update available — reload" |
-| CONN-13 | Duplicate tab | Same `clientId` opens a second socket | **OPEN-07** | — |
+| CONN-13 | Duplicate tab | Same `clientId` opens a second socket | One presence per `clientId`: the newest socket replaces the older one (same `userId` kept); the old socket is closed with code 4006 `replaced` and must not auto-reconnect (decided, OPEN-07) | Old tab shows "Opened in another tab — Use here" |
 | CONN-14 | Half-open socket | No server message for 2× heartbeat interval | Treated as dead | Force close → CONN-07 |
 
 ### 11.2 Room (Durable Object)
@@ -418,7 +418,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | SYNC-09 | Correction suspended | Buffering, loading, ad, scrubbing, tab hidden | No seeks or rate changes issued | Resume → immediate check |
 | SYNC-10 | Waiting for others | Server `auto-wait` pause | Toast "Waiting for X"; anyone with playback permission sees **Play anyway**, which sends `cmd play` with `force: true` (decided, OPEN-03) | Server resumes or force-play |
 | SYNC-11 | Stale state | Received `playback.seq` ≤ last applied | Ignored | — |
-| SYNC-12 | Local pause not by user | Player paused itself (e.g. OS audio focus, headphones unplugged) while room playing | **OPEN-04** | — |
+| SYNC-12 | Local pause not by user | Player paused itself (e.g. OS audio focus, headphones unplugged, tab hidden) while room playing | Resync **that member only** (re-apply room state); never pause the room. A pause counts as a user action (SYNC-07) only if our controls, a shortcut or iframe focus were used within the last 5 s while the tab is visible (decided, OPEN-04) | — |
 
 ### 11.6 Playback (server-authoritative transitions)
 | ID | Transition | Trigger | Invariant | Terminal outcome |
@@ -530,10 +530,10 @@ Check each against official docs or a quick experiment and record the result in 
 | ~~OPEN-01~~ | **Decided:** last arrival wins (PB-10, PB-11). |
 | ~~OPEN-02~~ | **Decided:** delete own; owner can delete any; no editing (CHAT-10). |
 | ~~OPEN-03~~ | **Decided:** hidden tabs don't block; permitted members can force-play (MEM-05, SYNC-10, PB-08). |
-| OPEN-04 | If one member's player pauses on its own (not a user action: OS audio focus, headphones unplugged), should it pause the room or just resync that member? |
+| ~~OPEN-04~~ | **Decided:** resync that member only; user-interaction pauses still broadcast (SYNC-12). |
 | OPEN-05 | When the queue runs out or the playing item is removed: stop on the ended video, show an empty state, or keep playing to the end before switching? |
 | ~~OPEN-06~~ | **Decided:** room-wide (PB-05). |
-| OPEN-07 | Same person opens the room in two tabs/devices: one presence or two? Which tab's player counts? |
+| ~~OPEN-07~~ | **Decided:** one presence per `clientId` (per browser profile); newest tab wins, older tab is told "Use here" (CONN-13). Different devices = different members. |
 | OPEN-08 | Allow the same video to be queued twice? |
 | OPEN-09 | Owner disconnected: auto-transfer after N minutes to the longest-present member, or no transfer? |
 | OPEN-10 | Owner changes the passcode: keep current members connected or require them to re-enter it? |

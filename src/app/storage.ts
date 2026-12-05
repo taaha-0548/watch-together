@@ -13,3 +13,14 @@ export function writeLocal(key: string, value: string): void {
     /* session-only fallback: ignore */
   }
 }
+
+let memoryClientId: string | null = null;
+/** Stable per browser profile (CONN-13): two tabs share it, two devices don't. */
+export function getClientId(): string {
+  const existing = readLocal("wt.clientId");
+  if (existing && existing.length >= 8) return existing;
+  const id = memoryClientId ?? crypto.randomUUID();
+  memoryClientId = id;
+  writeLocal("wt.clientId", id);
+  return id;
+}

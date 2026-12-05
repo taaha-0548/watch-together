@@ -1,54 +1,96 @@
 import { describe, expect, it } from "vitest";
 import { CLOSE } from "../../shared/protocol";
-import { canSendCommands, connReducer, initialConn, type ConnEvent, type ConnState } from "../../src/room/connection";
+import {
+  BACKOFF_CAP_MS,
+  backoffMs,
+  canSendCommands,
+  connReducer,
+  initialConn,
+  type ConnEvent,
+  type ConnState,
+} from "../../src/room/connection";
 
 const welcome: ConnEvent = { t: "welcome", userId: "u1", roomName: "Movie night", members: [{ userId: "u1", name: "Sam" }] };
+const run = (s: ConnState, ...evs: ConnEvent[]) => evs.reduce(connReducer, s);
+const connected = run(initialConn, { t: "join" }, { t: "open" }, welcome);
 
 describe("connection state machine", () => {
   it("[CONN-04] Join click moves the gate to connecting; other states ignore it (one socket per tab)", () => {
-    expect(connReducer(initialConn, { t: "join" })).toEqual({ s: "connecting" });
-    const connected = connReducer(connReducer(connReducer(initialConn, { t: "join" }), { t: "open" }), welcome);
+    expect(connReducer(initialConn, { t: "join" })).toEqual({ s: "connecting", attempt: 0 });
     expect(connReducer(connected, { t: "join" })).toBe(connected);
-    expect(connReducer({ s: "connecting" }, { t: "join" })).toEqual({ s: "connecting" });
+    const connecting = connReducer(initialConn, { t: "join" });
+    expect(connReducer(connecting, { t: "join" })).toBe(connecting);
+  });
+
+  it("[CONN-04] a reconnect attempt is a normal connecting state that keeps the attempt count", () => {
+    expect(connReducer({ s: "reconnecting", attempt: 3 }, { t: "retry" })).toEqual({ s: "connecting", attempt: 3 });
+    expect(connReducer(connected, { t: "retry" })).toBe(connected);
   });
 
   it("[CONN-05] socket open => handshaking, and commands stay blocked until welcome", () => {
-    const connecting: ConnState = { s: "connecting" };
+    const connecting: ConnState = { s: "connecting", attempt: 0 };
     const handshaking = connReducer(connecting, { t: "open" });
-    expect(handshaking).toEqual({ s: "handshaking" });
-    expect(canSendCommands(initialConn)).toBe(false);
-    expect(canSendCommands(connecting)).toBe(false);
-    expect(canSendCommands(handshaking)).toBe(false);
+    expect(handshaking).toEqual({ s: "handshaking", attempt: 0 });
+    for (const s of [initialConn, connecting, handshaking]) expect(canSendCommands(s)).toBe(false);
   });
 
-  it("[CONN-05] a handshake that takes >10 s (timeout event) leaves handshaking", () => {
-    expect(connReducer({ s: "handshaking" }, { t: "handshake-timeout" })).toEqual({ s: "disconnected" });
-    // A late timer after we are already connected must not tear the connection down.
-    const connected = connReducer({ s: "handshaking" }, welcome);
+  it("[CONN-05] a handshake that takes >10 s (timeout event) goes to reconnecting, late timers are harmless", () => {
+    expect(connReducer({ s: "handshaking", attempt: 0 }, { t: "handshake-timeout" })).toEqual({ s: "reconnecting", attempt: 1 });
     expect(connReducer(connected, { t: "handshake-timeout" })).toBe(connected);
   });
 
   it("[CONN-06] welcome applies the snapshot exactly and enables commands", () => {
-    const s = connReducer({ s: "handshaking" }, welcome);
-    expect(s).toEqual({ s: "connected", userId: "u1", roomName: "Movie night", members: [{ userId: "u1", name: "Sam" }] });
-    expect(canSendCommands(s)).toBe(true);
+    expect(connected).toEqual({ s: "connected", userId: "u1", roomName: "Movie night", members: [{ userId: "u1", name: "Sam" }] });
+    expect(canSendCommands(connected)).toBe(true);
+    expect(connReducer({ s: "connecting", attempt: 0 }, welcome)).toEqual({ s: "connecting", attempt: 0 });
   });
 
-  it("[CONN-06] welcome outside the handshake is ignored", () => {
-    expect(connReducer({ s: "connecting" }, welcome)).toEqual({ s: "connecting" });
+  it("[CONN-07] an unexpected close from any live state starts reconnecting with a growing attempt count", () => {
+    expect(connReducer(connected, { t: "close", code: 1006 })).toEqual({ s: "reconnecting", attempt: 1 });
+    expect(connReducer({ s: "handshaking", attempt: 2 }, { t: "close", code: 1006 })).toEqual({ s: "reconnecting", attempt: 3 });
+    expect(connReducer({ s: "connecting", attempt: 4 }, { t: "close", code: 1001 })).toEqual({ s: "reconnecting", attempt: 5 });
   });
 
-  it("[CONN-11] close 4004 => room gone, and later closes never leave that state", () => {
-    const gone = connReducer({ s: "handshaking" }, { t: "close", code: CLOSE.roomGone });
+  it("[CONN-07] backoff has jitter, grows, and is capped at 30 s", () => {
+    expect(backoffMs(1, () => 0)).toBe(500);
+    expect(backoffMs(1, () => 1)).toBe(1000);
+    expect(backoffMs(3, () => 0)).toBe(2000);
+    expect(backoffMs(3, () => 1)).toBe(4000);
+    for (const attempt of [6, 10, 50]) {
+      expect(backoffMs(attempt, () => 1)).toBe(BACKOFF_CAP_MS);
+      expect(backoffMs(attempt, () => 0)).toBe(BACKOFF_CAP_MS / 2);
+    }
+  });
+
+  it("[CONN-08] offline pauses everything; only `online` leaves that state", () => {
+    const off = connReducer(connected, { t: "offline" });
+    expect(off).toEqual({ s: "offline" });
+    expect(connReducer(off, { t: "close", code: 1006 })).toBe(off);
+    expect(connReducer(off, { t: "retry" })).toBe(off);
+    expect(connReducer(off, { t: "online" })).toEqual({ s: "connecting", attempt: 0 });
+    expect(connReducer(initialConn, { t: "offline" })).toBe(initialConn); // gate has no socket
+  });
+
+  it("[CONN-11] close 4004 => room gone, and later events never leave that state", () => {
+    const gone = connReducer({ s: "handshaking", attempt: 0 }, { t: "close", code: CLOSE.roomGone });
     expect(gone).toEqual({ s: "gone" });
     expect(connReducer(gone, { t: "close", code: 1006 })).toBe(gone);
     expect(connReducer(gone, { t: "join" })).toBe(gone);
+    expect(connReducer(gone, { t: "offline" })).toBe(gone);
   });
 
   it("[CONN-12] close 4005 => version mismatch, no partial operation", () => {
-    const m = connReducer({ s: "handshaking" }, { t: "close", code: CLOSE.versionMismatch });
+    const m = connReducer({ s: "handshaking", attempt: 0 }, { t: "close", code: CLOSE.versionMismatch });
     expect(m).toEqual({ s: "mismatch" });
     expect(canSendCommands(m)).toBe(false);
     expect(connReducer(m, { t: "close", code: 1006 })).toBe(m);
+  });
+
+  it("[CONN-13] close 4006 => replaced (no auto-reconnect); only an explicit join (Use here) resumes", () => {
+    const r = connReducer(connected, { t: "close", code: CLOSE.replaced });
+    expect(r).toEqual({ s: "replaced" });
+    expect(connReducer(r, { t: "close", code: 1006 })).toBe(r);
+    expect(connReducer(r, { t: "online" })).toBe(r);
+    expect(connReducer(r, { t: "join" })).toEqual({ s: "connecting", attempt: 0 });
   });
 });

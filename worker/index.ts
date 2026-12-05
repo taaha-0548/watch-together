@@ -27,6 +27,7 @@ app.post("/api/rooms", async (c) => {
   return c.json({ roomId, ownerToken }, 201);
 });
 
+// @state CONN-03 — the join gate reads members over HTTP; no socket exists before the Join click.
 app.get("/api/rooms/:id/preview", async (c) => {
   const id = c.req.param("id");
   if (!isValidRoomId(id)) return c.json({ error: "invalid-room" }, 400);

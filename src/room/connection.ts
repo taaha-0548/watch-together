@@ -3,16 +3,18 @@ import { CLOSE } from "../../shared/protocol";
 
 /** Handshake must finish within this many ms (CONN-05). */
 export const HANDSHAKE_TIMEOUT_MS = 10_000;
+export const BACKOFF_CAP_MS = 30_000;
 
 export type ConnState =
   | { s: "gate" } // CONN-03: waiting for the Join click
-  | { s: "connecting" } // CONN-04
-  | { s: "handshaking" } // CONN-05
+  | { s: "connecting"; attempt: number } // CONN-04
+  | { s: "handshaking"; attempt: number } // CONN-05
   | { s: "connected"; userId: string; roomName: string; members: Member[] } // CONN-06
+  | { s: "reconnecting"; attempt: number } // CONN-07
+  | { s: "offline" } // CONN-08
+  | { s: "replaced" } // CONN-13: this tab was superseded by a newer one
   | { s: "gone" } // CONN-11
-  | { s: "mismatch" } // CONN-12
-  /** Phase-1 stopgap: Phase 2 replaces this with CONN-07 (reconnect w/ backoff). */
-  | { s: "disconnected" };
+  | { s: "mismatch" }; // CONN-12
 
 export type ConnEvent =
   | { t: "join" }
@@ -20,18 +22,34 @@ export type ConnEvent =
   | { t: "welcome"; userId: string; roomName: string; members: Member[] }
   | { t: "members"; members: Member[] }
   | { t: "close"; code: number }
-  | { t: "handshake-timeout" };
+  | { t: "handshake-timeout" }
+  | { t: "retry" }
+  | { t: "offline" }
+  | { t: "online" };
 
 export const initialConn: ConnState = { s: "gate" };
+
+const isTerminal = (s: ConnState) => s.s === "gone" || s.s === "mismatch" || s.s === "replaced";
+const attemptOf = (s: ConnState): number =>
+  s.s === "connecting" || s.s === "handshaking" || s.s === "reconnecting" ? s.attempt : 0;
 
 export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
   switch (ev.t) {
     case "join":
-      // @state CONN-04 — only the gate (or a dead socket) may start a connection.
-      return state.s === "gate" || state.s === "disconnected" ? { s: "connecting" } : state;
+      // @state CONN-04 — only the gate (or a superseded tab choosing "Use here") may start a connection.
+      return state.s === "gate" || state.s === "replaced" ? { s: "connecting", attempt: 0 } : state;
+    case "retry":
+      // @state CONN-04 — a reconnect attempt is a normal connecting state (still one socket per tab).
+      return state.s === "reconnecting" ? { s: "connecting", attempt: state.attempt } : state;
+    case "online":
+      // @state CONN-08 — only the `online` event ends the offline pause.
+      return state.s === "offline" ? { s: "connecting", attempt: 0 } : state;
+    case "offline":
+      // @state CONN-08 — no reconnect attempts while offline.
+      return state.s === "gate" || isTerminal(state) ? state : { s: "offline" };
     case "open":
       // @state CONN-05
-      return state.s === "connecting" ? { s: "handshaking" } : state;
+      return state.s === "connecting" ? { s: "handshaking", attempt: state.attempt } : state;
     case "welcome":
       // @state CONN-06 — local state becomes exactly the snapshot.
       return state.s === "handshaking"
@@ -40,16 +58,31 @@ export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
     case "members":
       return state.s === "connected" ? { ...state, members: ev.members } : state;
     case "handshake-timeout":
-      // @state CONN-05 — 10 s without `welcome`.
-      return state.s === "handshaking" ? { s: "disconnected" } : state;
+      // @state CONN-05 — 10 s without `welcome` => CONN-07.
+      return state.s === "handshaking" ? { s: "reconnecting", attempt: state.attempt + 1 } : state;
     case "close":
       // @state CONN-11 — never auto-reconnect to a vanished room.
       if (ev.code === CLOSE.roomGone) return { s: "gone" };
       // @state CONN-12 — no partial operation on a version mismatch.
       if (ev.code === CLOSE.versionMismatch) return { s: "mismatch" };
-      return state.s === "gone" || state.s === "mismatch" ? state : { s: "disconnected" };
+      // @state CONN-13 — superseded by a newer tab: no auto-reconnect, user may choose "Use here".
+      if (ev.code === CLOSE.replaced) return { s: "replaced" };
+      // @state CONN-07 — any other unexpected close starts the reconnect cycle.
+      if (state.s === "connecting" || state.s === "handshaking" || state.s === "connected") {
+        return { s: "reconnecting", attempt: attemptOf(state) + 1 };
+      }
+      return state;
   }
 }
 
 /** @state CONN-05 — no commands may be sent before `welcome` has been applied. */
 export const canSendCommands = (state: ConnState): boolean => state.s === "connected";
+
+/**
+ * @state CONN-07 — exponential backoff with jitter, capped at 30 s.
+ * attempt 1 => ~0.5–1 s, 2 => 1–2 s, ... `rand` is injectable for tests.
+ */
+export function backoffMs(attempt: number, rand: () => number = Math.random): number {
+  const ceiling = Math.min(BACKOFF_CAP_MS, 1000 * 2 ** Math.max(0, attempt - 1));
+  return Math.round(ceiling / 2 + rand() * (ceiling / 2));
+}

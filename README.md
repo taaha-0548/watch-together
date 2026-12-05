@@ -3,8 +3,7 @@
 Private watch-party app: YouTube in sync, chat, queue. One Cloudflare Worker + one SQLite-backed
 Durable Object (`RoomDO`) + a React SPA. Spec: [`instructions.md`](./instructions.md).
 
-**Status: Phase 1 (skeleton).** Rooms can be created, joined by link, and members can exchange
-plain text through the hibernating Durable Object. Sync, chat, queue etc. come in later phases.
+**Status: Phase 2 (sync core).** Rooms, join gate, a server-authoritative playback state (play / pause / seek / speed / load), clock sync, drift correction, "Resync me", a sync chip and reconnect with backoff. Chat, queue, live streams and layouts come in later phases.
 
 ## Local development
 
@@ -13,8 +12,7 @@ npm install
 npm run dev          # Vite + Workers runtime (Cloudflare Vite plugin) on http://localhost:5173
 ```
 
-Open the URL, click **Create room**, copy the `/r/<id>` link into a second tab/window, enter a
-name in each and click **Join**. Messages typed in one tab appear in the other.
+Open the URL, click **Create room**, then open the `/r/<id>` link in a second browser window (a different browser or a private window: tabs of the same browser share one presence, by design). Join with a name in each, paste a YouTube link and click **Play now**.
 
 ## Checks
 
