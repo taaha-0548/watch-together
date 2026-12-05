@@ -116,3 +116,40 @@ describe("wait for everyone", () => {
     expect(ann.drain().filter((m) => m.type === "playback")).toEqual([]);
   });
 });
+
+describe("undo seek (room)", () => {
+  it("[PB-09] anyone can undo the latest seek: everyone gets the old position; a later change makes undo fail for the sender only", async () => {
+    const { ann, bo } = await watching();
+    send(ann, { type: "cmd", cmd: { name: "seek", pos: 400 } });
+    const seek = await bo.nextOf("playback");
+    expect(seek.playback.lastSeek?.seq).toBe(seek.playback.seq);
+    await ann.nextOf("playback"); // Ann's own copy of the seek
+    send(bo, { type: "cmd", cmd: { name: "undoSeek" } });
+    const back = await ann.nextOf("playback");
+    expect(back.playback.posAtRef).toBeLessThan(60);
+    expect((await ann.nextOf("system")).text).toMatch(/Bo undid the seek/);
+    // now a new seek, then someone pauses: the undo is no longer valid
+    send(ann, { type: "cmd", cmd: { name: "seek", pos: 200 } });
+    await bo.nextOf("playback");
+    send(ann, { type: "cmd", cmd: { name: "pause" } });
+    await bo.nextOf("playback");
+    await sleep(150); // let every copy of the seek and the pause arrive before looking for new traffic
+    ann.drain();
+    bo.drain();
+    send(bo, { type: "cmd", cmd: { name: "undoSeek" } });
+    expect((await bo.nextOf("error")).message).toMatch(/Something else changed/);
+    await sleep(80);
+    expect(ann.drain().filter((m) => m.type === "playback")).toEqual([]);
+  });
+});
+
+describe("ad suspected (room)", () => {
+  it("[PLY-11] a member whose player shows an ad holds the room like buffering, and it resumes when they report playing", async () => {
+    const { ann, bo } = await watching();
+    send(bo, { type: "player", state: "ad-suspected" });
+    expect((await ann.nextOf("playback")).playback).toMatchObject({ status: "paused", cause: "auto-wait" });
+    expect((await ann.nextOf("waiting")).names).toEqual(["Bo"]);
+    send(bo, { type: "player", state: "playing" });
+    expect((await ann.nextOf("playback")).playback.status).toBe("playing");
+  });
+});

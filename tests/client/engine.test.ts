@@ -303,3 +303,29 @@ describe("autoplay blocked", () => {
     expect(h.player.calls).toContain("play");
   });
 });
+
+describe("ad heuristic", () => {
+  it("[PLY-11] PLAYING with a frozen position for 4 s is reported as ad-suspected, and playing again once it moves", () => {
+    const h = new Harness();
+    h.loaded();
+    h.reports.length = 0;
+    for (let t = 0; t < 5000; t += 250) {
+      h.now += 250; // the player says PLAYING but its clock does not move (no player.tick)
+      h.engine.poll();
+    }
+    expect(h.reports.map((r) => r.state)).toContain("ad-suspected");
+    h.reports.length = 0;
+    h.player.time += 30; // the ad is over: the real video position shows up
+    h.now += 250;
+    h.engine.poll();
+    expect(h.reports.map((r) => r.state)).toContain("playing");
+  });
+
+  it("[PLY-11] normal playback is never reported as an ad", () => {
+    const h = new Harness();
+    h.loaded();
+    h.reports.length = 0;
+    h.run(20_000);
+    expect(h.reports.map((r) => r.state)).not.toContain("ad-suspected");
+  });
+});

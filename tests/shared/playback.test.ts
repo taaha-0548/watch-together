@@ -70,3 +70,42 @@ describe("playback reducer", () => {
     expect(freezePlayback(frozen, 99_000)).toBe(frozen);
   });
 });
+
+describe("undo seek", () => {
+  const by = { userId: "u1", name: "Ann" };
+  const at = (now: number) => ({ now, by });
+  const seeked = () => {
+    const loaded = reducePlayback(initialPlayback(0), { name: "load", videoId: "dQw4w9WgXcQ" }, at(1000));
+    if (!loaded.ok) throw new Error("load");
+    const s = reducePlayback(loaded.playback, { name: "seek", pos: 300 }, at(5000));
+    if (!s.ok) throw new Error("seek");
+    return s.playback;
+  };
+
+  it("[PB-09] undo within 10 s goes back to where the seek started, once", () => {
+    const pb = seeked();
+    const undone = reducePlayback(pb, { name: "undoSeek" }, at(9000));
+    expect(undone.ok && undone.playback.posAtRef).toBeCloseTo(4, 0); // it was at about 0:04 when the seek happened
+    expect(undone.ok && undone.playback.lastSeek).toBeNull();
+    const again = reducePlayback((undone as { playback: Playback }).playback, { name: "undoSeek" }, at(9100));
+    expect(again.ok).toBe(false); // no redo/undo chain
+  });
+
+  it("[PB-09] undo after 10 s is rejected with a reason", () => {
+    const r = reducePlayback(seeked(), { name: "undoSeek" }, at(5000 + 10_001));
+    expect(r.ok).toBe(false);
+    expect((r as { reason: string }).reason).toMatch(/too late/);
+  });
+
+  it("[PB-09] undo is rejected once anything else has changed since the seek", () => {
+    const paused = reducePlayback(seeked(), { name: "pause" }, at(6000));
+    if (!paused.ok) throw new Error("pause");
+    const r = reducePlayback(paused.playback, { name: "undoSeek" }, at(7000));
+    expect(r.ok).toBe(false);
+    expect((r as { reason: string }).reason).toMatch(/Something else changed/);
+  });
+
+  it("[PB-09] with no seek on record there is nothing to undo", () => {
+    expect(reducePlayback(initialPlayback(0), { name: "undoSeek" }, at(1)).ok).toBe(false);
+  });
+});

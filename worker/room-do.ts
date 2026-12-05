@@ -39,7 +39,7 @@ interface Attachment {
   /** Proved knowledge of the owner token at hello (hash compare). */
   isOwner?: boolean;
   /** Last player state this member reported (Wait for everyone, section 4.6). Absent = never reported (no player). */
-  ps?: "loading" | "buffering" | "ready" | "playing";
+  ps?: "loading" | "buffering" | "ready" | "playing" | "ad";
   /** Recent chat send times for the 5 msgs / 3 s limit (kept here so it survives hibernation). */
   sent?: number[];
   lastTypingAt?: number;
@@ -155,7 +155,7 @@ export class RoomDO extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       const a = this.attachment(ws);
-      if (a && !a.replaced && (a.ps === "loading" || a.ps === "buffering")) out.push({ userId: a.userId, name: a.name });
+      if (a && !a.replaced && (a.ps === "loading" || a.ps === "buffering" || a.ps === "ad")) out.push({ userId: a.userId, name: a.name });
     }
     return out;
   }
@@ -472,7 +472,7 @@ export class RoomDO extends DurableObject<Env> {
       {
         const cur = this.getPlayback();
         if (msg.videoId === undefined || msg.videoId === cur.videoId) {
-          const ps = msg.state === "loading" || msg.state === "buffering" || msg.state === "playing" ? msg.state : msg.state === "ready" || msg.state === "error" ? "ready" : null;
+          const ps = msg.state === "loading" || msg.state === "buffering" || msg.state === "playing" ? msg.state : msg.state === "ad-suspected" ? "ad" : msg.state === "ready" || msg.state === "error" ? "ready" : null;
           if (ps) {
             this.setPs(ws, ps);
             this.syncWait(Date.now());
@@ -600,7 +600,7 @@ export class RoomDO extends DurableObject<Env> {
       if (res.ok && res.changed && waiting && msg.cmd.name === "play") {
         // @state SYNC-10 — "Play anyway": playing during an auto-wait skips the wait for everyone who was blocking (decided OPEN-03).
         // @state PB-11 — a play during the load wait ends it like force-play; pause/seek just move the target the room starts from.
-        for (const ws2 of this.ctx.getWebSockets()) if (this.attachment(ws2)?.ps === "loading" || this.attachment(ws2)?.ps === "buffering") this.setPs(ws2, "ready");
+        for (const ws2 of this.ctx.getWebSockets()) if (this.blockingMembers().some((b) => b.userId === this.attachment(ws2)?.userId)) this.setPs(ws2, "ready");
         res.system = `${att.name} skipped the wait`;
       }
       if (!res.ok) {

@@ -12,9 +12,13 @@ export const USER_INTERACTION_MS = 5000;
 export const HOLD_AFTER_CMD_MS = 3000;
 /** A player that was just told to play may report a transient `paused` while it warms up. */
 export const PLAY_WARMUP_MS = 3000;
+/** The player says PLAYING but the position has not moved for this long: probably an ad (section 4.7). */
+export const AD_SUSPECT_MS = 4000;
+/** From this long into a frozen position we stop correcting drift (SYNC-09). */
+export const AD_HOLD_DRIFT_MS = 1500;
 
 export type PlayerReport = {
-  state: "ready" | "loading" | "buffering" | "playing" | "ended";
+  state: "ready" | "loading" | "buffering" | "playing" | "ended" | "ad-suspected";
   videoId?: string;
   duration?: number;
 };
@@ -292,6 +296,7 @@ export class SyncEngine {
     }
 
     this.watchForScrub(now);
+    this.watchForAd(now);
 
     // @state PLY-12 — the rate nudge was not applied within 1 s: fall back to seeking from now on.
     if (this.nudge?.confirmBy != null && now >= this.nudge.confirmBy) {
@@ -337,11 +342,43 @@ export class SyncEngine {
     }
   }
 
+  private adWatch: { at: number; pos: number } | null = null;
+  private adReported = false;
+  /**
+   * @state PLY-11 — the IFrame API exposes no ad state, so: PLAYING while the room is playing but the position has not
+   * moved for 4 s means an ad (or a stall we can't see). Report it so the room waits (never blocked, skipped or hidden);
+   * report playing again as soon as the position moves.
+   */
+  private watchForAd(now: number) {
+    const p = this.d.player;
+    const watching = this.pb?.status === "playing" && p.getPlayerState() === YT_STATE.PLAYING && !this.d.isHidden() && this.bufferingSince === null && !this.scrub;
+    if (!watching) {
+      this.adWatch = null;
+      if (this.adReported) {
+        this.adReported = false;
+        this.d.report({ state: "playing" });
+      }
+      return;
+    }
+    const pos = p.getCurrentTime();
+    if (!this.adWatch || Math.abs(pos - this.adWatch.pos) > 0.5) {
+      this.adWatch = { at: now, pos };
+      if (this.adReported) {
+        this.adReported = false;
+        this.d.report({ state: "playing" });
+      }
+    } else if (!this.adReported && now - this.adWatch.at >= AD_SUSPECT_MS) {
+      this.adReported = true;
+      this.d.report({ state: "ad-suspected" });
+    }
+  }
+
   private checkDrift() {
     const pb = this.pb;
     const p = this.d.player;
     if (!pb || !pb.videoId) return;
-    // @state SYNC-09 — corrections are suspended while buffering, loading, scrubbing, hidden
+    // @state SYNC-09 — corrections are suspended while buffering, loading, scrubbing, hidden, or an ad is suspected
+    // (a frozen position for 1.5 s while PLAYING: seeking an ad would move the position and hide the stall from PLY-11)
     // (and, until the clock is calibrated, because expected position would be meaningless: SYNC-01).
     if (
       this.loading ||
@@ -349,6 +386,8 @@ export class SyncEngine {
       this.d.isHidden() ||
       !this.d.calibrated() ||
       this.bufferingSince !== null ||
+      this.adReported ||
+      (this.adWatch !== null && this.d.now() - this.adWatch.at >= AD_HOLD_DRIFT_MS) ||
       this.d.now() < this.holdUntil ||
       p.getPlayerState() === YT_STATE.BUFFERING
     ) {

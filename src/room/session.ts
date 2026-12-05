@@ -131,7 +131,11 @@ export class RoomSession {
       calibrated: () => this.clock.calibrated,
       isHidden: () => document.visibilityState === "hidden",
       sendCmd: (cmd) => this.connector.send({ type: "cmd", cmd }),
-      report: (r) => this.connector.send({ type: "player", ...r }),
+      report: (r) => {
+        if (r.state === "ad-suspected") useRoom.getState().set({ adSuspected: true });
+        else if (r.state === "playing") useRoom.getState().set({ adSuspected: false });
+        this.connector.send({ type: "player", ...r });
+      },
       smoothCorrection: () => true,
     });
     set({ playerStatus: "ready" });
@@ -256,6 +260,10 @@ export class RoomSession {
   }
   private toLocalUnplayable(u: Unplayable | null) {
     return u ? { videoId: u.videoId, code: u.code, reason: u.reason, skipAt: u.skipInMs === null ? null : Date.now() + u.skipInMs } : null;
+  }
+  /** The room's clock, for the undo window. */
+  serverNow() {
+    return this.clock.serverNow();
   }
   /** PLY-10: the person tapped the banner. */
   startAfterBlock() {

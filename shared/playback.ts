@@ -3,6 +3,8 @@ import { expectedPosition, formatTime } from "./sync-math";
 
 export const MIN_RATE = 0.25;
 export const MAX_RATE = 2;
+/** How long after a seek anyone may undo it (PB-09). */
+export const UNDO_WINDOW_MS = 10_000;
 
 export function initialPlayback(now: number): Playback {
   return {
@@ -80,6 +82,15 @@ export function reducePlayback(pb: Playback, cmd: CmdBody, ctx: CmdContext): Red
       if (cmd.r === pb.rate) return { ok: true, changed: false, playback: pb, system: null };
       const next = bump(pb, { rate: cmd.r, posAtRef: here, refServerTime: ctx.now, cause: "rate" }, ctx);
       return { ok: true, changed: true, playback: next, system: `${who} set the speed to ${cmd.r}×` };
+    }
+    case "undoSeek": {
+      // @state PB-09 — only the seek that is still the latest change, and only within 10 s; otherwise rejected with the reason.
+      const ls = pb.lastSeek;
+      if (!ls) return { ok: false, reason: "There is no seek to undo." };
+      if (ctx.now - ls.at > UNDO_WINDOW_MS) return { ok: false, reason: "It’s too late to undo that seek." };
+      if (pb.seq !== ls.seq) return { ok: false, reason: "Something else changed since that seek, so it can’t be undone." };
+      const next = bump(pb, { posAtRef: ls.fromPos, refServerTime: ctx.now, cause: pb.status === "paused" && pb.cause === "auto-wait" ? "auto-wait" : "seek", lastSeek: null }, ctx);
+      return { ok: true, changed: true, playback: next, system: `${who} undid the seek (back to ${formatTime(ls.fromPos)})` };
     }
     case "load": {
       // Phase 2: "Wait for everyone" does not exist yet, so a load starts playing at once.

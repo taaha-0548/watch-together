@@ -10,6 +10,7 @@ import { browserFsDeps, isTypingTarget, toggleFullscreen, watchFullscreen } from
 import { RoomSession } from "./session";
 import { SettingsDialog } from "./SettingsDialog";
 import { ErrorCard } from "./ErrorCard";
+import { UndoSeek } from "./UndoSeek";
 import { chipFor, playerNotice, useRoom } from "./store";
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -361,6 +362,12 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               </button>
             </p>
           )}
+          {state.adSuspected && (
+            <p role="status" className="mt-3 rounded-lg border border-line bg-raised p-3 text-sm">
+              An ad may be playing for you. Everyone else will wait until it ends.
+            </p>
+          )}
+          <UndoSeek session={session} />
           {state.waiting.length > 0 && (
             <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-raised p-3 text-sm">
               Waiting for {state.waiting.join(", ")}…

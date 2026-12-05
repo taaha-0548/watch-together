@@ -22,6 +22,8 @@ interface RoomStore {
   /** The current video cannot play (PLY-09); skipAt is a local Date.now() deadline. */
   /** The browser blocked autoplay (PLY-10): show the Tap to start banner. */
   autoplayBlocked: boolean;
+  /** Our own player looks like it is showing an ad (PLY-11). */
+  adSuspected: boolean;
   /** Who the room is waiting for (SYNC-10); empty = not waiting. */
   waiting: string[];
   unplayable: { videoId: string; code: number; reason: string; skipAt: number | null } | null;
@@ -51,6 +53,7 @@ export const useRoom = create<RoomStore>((set) => ({
   settings: DEFAULT_SETTINGS,
   unplayable: null,
   autoplayBlocked: false,
+  adSuspected: false,
   waiting: [],
   lines: [],
   chat: initialChat(),

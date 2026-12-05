@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump when the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** 128-bit random id, base64url, no padding => exactly 22 chars. */
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -113,6 +113,7 @@ export const CmdBody = z.discriminatedUnion("name", [
   z.object({ name: z.literal("pause") }),
   z.object({ name: z.literal("seek"), pos: z.number().finite() }),
   z.object({ name: z.literal("rate"), r: z.number().finite() }),
+  z.object({ name: z.literal("undoSeek") }),
   z.object({ name: z.literal("load"), videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
 ]);
 export type CmdBody = z.infer<typeof CmdBody>;
@@ -130,7 +131,7 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cmd"), cmd: CmdBody }),
   z.object({
     type: z.literal("player"),
-    state: z.enum(["ready", "loading", "buffering", "playing", "ended", "error"]),
+    state: z.enum(["ready", "loading", "buffering", "playing", "ended", "error", "ad-suspected"]),
     /** YouTube onError code, with state "error". */
     code: z.number().int().optional(),
     videoId: z.string().optional(),
