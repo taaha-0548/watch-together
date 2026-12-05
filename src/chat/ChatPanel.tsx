@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useAutoGrow } from "./autogrow";
 import { displayNames } from "../../shared/names";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
 import { formatTime } from "../../shared/sync-math";
@@ -38,12 +39,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   const [draft, setDraft] = useState("");
   const composer = useRef<HTMLTextAreaElement>(null);
   // the message box wraps long text and grows with it (up to about four lines), then scrolls
-  useLayoutEffect(() => {
-    const el = composer.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
-  }, [draft, tab]);
+  useAutoGrow(composer, `${draft}|${tab}`, 112);
   const [now, setNow] = useState(() => Date.now());
   const [picker, setPicker] = useState<"composer" | string | null>(null);
   /** The message whose reply / react toolbar is open: a tap selects it (touch screens have no hover). */

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FLOAT_CLASS } from "./overlay";
 import { CHAT_MAX_CHARS } from "../../shared/protocol";
 import type { RoomSession } from "../room/session";
@@ -6,6 +6,7 @@ import { useRoom } from "../room/store";
 import { Icon } from "../ui/icons";
 import { readLocal, writeLocal } from "../app/storage";
 import { liftAboveKeyboard, useKeyboardHeight } from "../room/keyboard";
+import { useAutoGrow } from "./autogrow";
 
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 const SHOW_MS = 7000;
@@ -103,12 +104,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
   }, [composing, setStore]);
 
   // the box wraps long messages and grows with them (up to about four lines), then scrolls
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 104)}px`;
-  }, [draft, composing]);
+  useAutoGrow(input, `${draft}|${composing}`, 104);
 
   const mountedAt = useRef(Date.now());
   useEffect(() => {

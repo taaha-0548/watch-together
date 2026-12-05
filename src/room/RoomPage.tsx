@@ -528,7 +528,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             </p>
           )}
 
-          <div className={`flex flex-wrap items-center justify-between gap-2 ${fsOn ? "hidden" : "mt-3"}`}>
+          <div className={`flex items-center justify-between gap-3 ${fsOn ? "hidden" : "mt-3"}`}>
             <div className="min-w-0 land:hidden">
               <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
               <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
@@ -538,7 +538,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                 {names.length} watching
               </p>
             </div>
-            <div className="relative -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <div className="relative flex shrink-0 items-center gap-2">
               <button className={pill} disabled={!pb?.videoId} onClick={() => session.resync()} title="Jump back to where everyone is (R)">
                 <Icon name="resync" size={18} /> Resync me
               </button>
