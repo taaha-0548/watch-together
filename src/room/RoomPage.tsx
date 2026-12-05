@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { HoldSpeed } from "./HoldSpeed";
 import { useKeyboardHeight } from "./keyboard";
 import { PreviewSchema } from "../../shared/protocol";
 import { parseYouTubeUrl } from "../../shared/youtube-url";
@@ -402,6 +403,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         <section className={fsOn ? "absolute inset-0" : `min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
           <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:!aspect-auto max-lg:!h-px max-lg:!w-px max-lg:!max-h-none max-lg:opacity-0" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
+            <HoldSpeed session={session} />
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
               <div className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
