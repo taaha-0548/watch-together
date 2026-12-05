@@ -7,7 +7,7 @@ describe("fullscreen floating chat", () => {
     expect(cls).toContain("absolute");
     expect(cls).toContain("pointer-events-none");
     expect(cls.some((c) => c.startsWith("max-w-["))).toBe(true);
-    expect(cls.some((c) => /^(bottom|left)-/.test(c))).toBe(true);
+    expect(cls.some((c) => /^(bottom|right|left)-/.test(c))).toBe(true);
     for (const banned of ["inset-0", "w-full", "h-full", "fixed", "inset-y-0", "inset-x-0", "top-0"]) expect(cls).not.toContain(banned);
   });
 });

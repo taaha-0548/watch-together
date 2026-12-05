@@ -11,7 +11,7 @@ const SHOW_MS = 7000;
 /** The box closes itself after this long without typing, sending or moving it; a half-typed draft is kept. */
 const IDLE_CLOSE_MS = 8000;
 const MAX_LINES = 4;
-const POS_KEY = "wt.chatpos";
+const POS_KEY = "wt.chatpos-r"; // offsets are measured from the right-hand default
 type Pos = { x: number; y: number };
 const loadPos = (): Pos => {
   try {
@@ -25,7 +25,7 @@ const loadPos = (): Pos => {
 type Line = { id: string; name: string; text: string; at: number; reply: { name: string; snippet: string } | null };
 
 /**
- * Fullscreen chat: new messages float up in the lower-left corner and fade after a few seconds; a one-line box opens on
+ * Fullscreen chat: new messages float up in the lower-right corner and fade after a few seconds; a one-line box opens on
  * demand. Nothing here takes clicks except the box itself, so the picture stays clear (UI-07 spirit).
  */
 export function FullscreenChat({ session, composing, onOpen, onClose }: { session: RoomSession; composing: boolean; onOpen: () => void; onClose: () => void }) {
@@ -119,7 +119,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
 
   return (
     <div ref={box} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} className={FLOAT_CLASS}>
-      <div role="log" aria-live="polite" className="flex flex-col items-start gap-1">
+      <div role="log" aria-live="polite" className="flex flex-col items-end gap-1">
         {visible.map((l) => (
           <button
             key={l.id}
