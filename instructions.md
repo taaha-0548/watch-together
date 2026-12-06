@@ -512,6 +512,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | UI-15 | Small phone held sideways | 640×330, no keyboard | Header is one row (≤56 px); player ≥200 px high; message list ≥90 px; an empty composer is one line (≤44 px) | — |
 | UI-16 | Send with the keyboard open | Tap Send (phone) | The tap sends on the first press: the button does not take focus from the message box, so the keyboard stays open and the page does not move before the tap lands | — |
 | UI-17 | Link box with the keyboard open | Tap the link box (phone) | The header is not hidden and the box keeps focus: the chat-only layout applies only while the chat box is the focused field | — |
+| UI-18 | Fullscreen fills the screen | Fullscreen with chat, any phone size, with or without the keyboard | The video spans the full screen width; the compact-layout size limits (short screens, small landscape) never apply in fullscreen | — |
 
 ---
 
