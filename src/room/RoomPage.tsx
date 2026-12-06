@@ -425,7 +425,11 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         <section className={fsOn ? "absolute inset-0" : `relative min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
           <div className={`group/player relative mx-auto aspect-video w-full portrait:short:w-[min(100%,calc(28dvh*16/9))] land:w-[min(100%,calc((100dvh-7.3rem)*16/9))] overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:left-0 max-lg:top-0 max-lg:-z-10 max-lg:!aspect-auto max-lg:!h-28 max-lg:!w-[200px] max-lg:!max-h-none max-lg:[clip-path:inset(50%)]" : ""} ${fsOn ? "!aspect-auto !w-full h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-7.3rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
-            <HoldSpeed session={session} />
+            {fsOn && (
+              // @state UI-19 — in fullscreen a tap on the picture does nothing (YouTube's own tap-to-pause is covered); its top and bottom rows (title, seek bar) stay free, and play/pause is the button in the column on the right
+              <div aria-hidden data-fs-shield className="absolute inset-x-0 bottom-[16%] top-[16%] z-[4]" />
+            )}
+            <HoldSpeed session={session} tapToggles={!fsOn} />
             {fsOn && (
               // a column under YouTube's sound / CC / settings icons, same look as them
               <div className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(4.5rem,calc(env(safe-area-inset-top)+3.5rem))] z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
@@ -436,6 +440,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
                     if (opening) document.querySelector<HTMLElement>("[data-chat-input]")?.focus();
                   }} aria-pressed={composing} aria-label="Chat" title="Chat (C or /)">
                   <Icon name="chat" size={22} />
+                </button>
+                <button className={overlayBtn} onClick={() => session.command({ name: pb?.status === "playing" ? "pause" : "play" })} disabled={!pb?.videoId} aria-label={pb?.status === "playing" ? "Pause" : "Play"} title="Play / pause (Space)">
+                  <Icon name={pb?.status === "playing" ? "pause" : "play"} size={22} />
                 </button>
                 <button className={overlayBtn} onClick={() => void goFullscreen()} aria-label="Exit fullscreen" title="Exit fullscreen (F)">
                   <Icon name="fullscreenExit" size={22} />

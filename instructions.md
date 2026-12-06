@@ -508,11 +508,12 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | UI-11 | Keyboard open, upright phone | Soft keyboard in the room | The video is hidden from view and the chat takes the screen (decided, like w2g); the player is never removed: it stays mounted at the embed minimum size (≥200×112), still rendering, so playback and sound carry on; the message list stays ≥280 px | Close → restore |
 | UI-12 | Swipe inside a scrolling list | Touch scroll to the end of a list | Pull-to-refresh and scroll chaining are stopped on the page and on the chat, queue and people lists (`overscroll-behavior`) | — |
 | UI-13 | Touch starts on the hold-for-2x area | Vertical swipe | The area lets the page scroll (`touch-action` keeps `pan-y`) | — |
-| UI-14 | Quick tap on the hold-for-2x area | Tap shorter than 450 ms | Plays or pauses the room (decided: a phone cannot hand a tap to YouTube's frame) | — |
+| UI-14 | Quick tap on the hold-for-2x area | Tap shorter than 450 ms | Plays or pauses the room (decided: a phone cannot hand a tap to YouTube's frame); not in fullscreen (UI-19) | — |
 | UI-15 | Small phone held sideways | 640×330, no keyboard | Header is one row (≤56 px); player ≥200 px high; message list ≥90 px; an empty composer is one line (≤44 px) | — |
 | UI-16 | Send with the keyboard open | Tap Send (phone) | The tap sends on the first press: the button does not take focus from the message box, so the keyboard stays open and the page does not move before the tap lands | — |
 | UI-17 | Link box with the keyboard open | Tap the link box (phone) | The header is not hidden and the box keeps focus: the chat-only layout applies only while the chat box is the focused field | — |
 | UI-18 | Fullscreen fills the screen | Fullscreen with chat, any phone size, with or without the keyboard | The video spans the full screen width; the compact-layout size limits (short screens, small landscape) never apply in fullscreen | — |
+| UI-19 | Fullscreen tap | Tap on the picture in fullscreen | Nothing is sent: the middle of the picture is covered so a stray tap cannot pause (decided); YouTube's top and bottom rows stay tappable; hold on the right still gives 2x; play/pause is a button in the right-hand column | — |
 
 ---
 

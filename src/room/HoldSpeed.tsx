@@ -13,7 +13,7 @@ const BOOST = 2;
  * speed goes back). @state UI-14 — a quick tap plays or pauses (decided: a phone cannot hand the tap to the frame).
  * Works with a finger or a mouse, like YouTube itself (a click on the picture plays or pauses there too).
  */
-export function HoldSpeed({ session }: { session: RoomSession }) {
+export function HoldSpeed({ session, tapToggles = true }: { session: RoomSession; /** false in fullscreen: a stray tap must not pause (UI-19) */ tapToggles?: boolean }) {
   const pb = useRoom((s) => s.playback);
   const pbRef = useRef(pb);
   pbRef.current = pb;
@@ -63,7 +63,7 @@ export function HoldSpeed({ session }: { session: RoomSession }) {
         }}
         onPointerUp={() => {
           const wasTap = timer.current !== null; // let go before the hold fired
-          if (release() || !wasTap) return;
+          if (release() || !wasTap || !tapToggles) return;
           const cur = pbRef.current;
           if (cur?.videoId) session.command({ name: cur.status === "playing" ? "pause" : "play" });
         }}
