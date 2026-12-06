@@ -9,6 +9,8 @@ const BOOST = 2;
  * Press and hold on the right side of the picture to play at 2x for the whole room, the way YouTube does; let go and the speed goes
  * back to what it was. The video is a cross-origin frame, so the page cannot see touches inside it: this transparent area sits over the
  * middle of the right edge (YouTube's own top and bottom rows stay free), and a quick tap on it plays or pauses instead.
+ * @state UI-13 — touch-action keeps pan-y, so a swipe that starts here still scrolls the page (the browser then cancels the press and the
+ * speed goes back). @state UI-14 — a quick tap plays or pauses (decided: a phone cannot hand the tap to the frame).
  * Works with a finger or a mouse, like YouTube itself (a click on the picture plays or pauses there too).
  */
 export function HoldSpeed({ session }: { session: RoomSession }) {
@@ -43,7 +45,8 @@ export function HoldSpeed({ session }: { session: RoomSession }) {
     <>
       <div
         aria-hidden
-        className="absolute bottom-[22%] right-0 top-[22%] z-[5] w-[34%] touch-none select-none"
+        data-hold-speed
+        className="absolute bottom-[22%] right-0 top-[22%] z-[5] w-[34%] touch-pan-y select-none"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);

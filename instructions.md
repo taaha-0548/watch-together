@@ -503,10 +503,10 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | UI-08 | `localStorage` unavailable | Throws (private mode/blocked) | App works; settings are session-only | — |
 | UI-09 | Fullscreen chat, keyboard open on Android | Soft keyboard opens while the floating chat is up (Chrome Android resizes the whole page: `innerHeight` and `visualViewport.height` shrink together) | The whole composer stays on screen, just above the keyboard; the lift cannot be derived from layout height minus visual height | Close → chat returns to its place |
 | UI-10 | Upright small phone, no keyboard | 360×600 and 412×800 visible area | The page fits without scrolling: composer and player fully visible; the message list stays readable (≥120 px / ≥200 px) | — |
-| UI-11 | Keyboard open, upright phone | Soft keyboard in the room | The player stays visible and playable (≥200×112, not transparent, takes touches: YouTube needs a viewport of at least 200×200); the message list stays ≥280 px | Close → restore |
+| UI-11 | Keyboard open, upright phone | Soft keyboard in the room | The video is hidden from view and the chat takes the screen (decided, like w2g); the player is never removed: it stays mounted at the embed minimum size (≥200×112), still rendering, so playback and sound carry on; the message list stays ≥280 px | Close → restore |
 | UI-12 | Swipe inside a scrolling list | Touch scroll to the end of a list | Pull-to-refresh and scroll chaining are stopped on the page and on the chat, queue and people lists (`overscroll-behavior`) | — |
 | UI-13 | Touch starts on the hold-for-2x area | Vertical swipe | The area lets the page scroll (`touch-action` keeps `pan-y`) | — |
-| UI-14 | Quick tap on the hold-for-2x area | Tap shorter than 450 ms | Behaves like the rest of the video (YouTube's own controls); no play/pause is sent to the room. **Product decision, to be confirmed** | — |
+| UI-14 | Quick tap on the hold-for-2x area | Tap shorter than 450 ms | Plays or pauses the room (decided: a phone cannot hand a tap to YouTube's frame) | — |
 | UI-15 | Small phone held sideways | 640×330, no keyboard | Header is one row (≤56 px); player ≥200 px high; message list ≥90 px; an empty composer is one line (≤44 px) | — |
 
 ---

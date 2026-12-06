@@ -12,7 +12,7 @@ export function Brand({ href = "/" }: { href?: string }) {
   return (
     <a href={href} className="flex items-center gap-2 font-semibold tracking-tight" aria-label="Watch Together home">
       <LogoMark />
-      <span className="hidden sm:inline">Watch Together</span>
+      <span className="hidden sm:inline land:hidden">Watch Together</span>
     </a>
   );
 }

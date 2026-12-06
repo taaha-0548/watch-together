@@ -13,12 +13,16 @@ export function keyboardInset(layoutHeight: number, visualHeight: number): numbe
 }
 
 /**
- * @state UI-02 — in fullscreen the page does not shrink for the keyboard, so the floating chat is lifted by the part of the screen
- * the keyboard covers (null = keyboard closed, leave it where it is).
+ * @state UI-02 — where the page does not shrink for the keyboard, the floating chat is lifted by the part of the screen the keyboard
+ * covers (null = keyboard closed, leave it where it is).
+ * @state UI-09 — Chrome on Android shrinks the whole page instead, so layout and visual heights are equal and the difference is 0. A
+ * keyboard known to be open (the caller's remembered full height says so) still gets the small bottom offset, never "leave it where it is":
+ * its fullscreen position would put the box above the top of a short screen.
  */
-export function liftAboveKeyboard(layoutHeight: number, visualHeight: number): number | null {
+export function liftAboveKeyboard(layoutHeight: number, visualHeight: number, keyboardOpen = false): number | null {
   const inset = keyboardInset(layoutHeight, visualHeight);
-  return inset > 0 ? inset + 8 : null;
+  if (inset > 0) return inset + 8;
+  return keyboardOpen ? 8 : null;
 }
 
 /**

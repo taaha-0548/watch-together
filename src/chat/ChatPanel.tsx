@@ -109,15 +109,15 @@ export function ChatPanel({ session }: { session: RoomSession }) {
   }
 
   const tabCls = (on: boolean) =>
-    `min-h-10 px-3 text-sm rounded-md py-1 font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
+    `min-h-10 short:min-h-9 whitespace-nowrap px-3 land:px-2 text-sm rounded-md py-1 font-medium ${on ? "bg-signal text-on-signal" : "bg-raised text-fg hover:bg-hover"}`;
 
   return (
     <aside
       className="flex min-h-[220px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface lg:h-full lg:min-h-0 lg:flex-none land:h-full land:min-h-0 land:flex-none"
       aria-label="Chat"
     >
-      <div className={`flex items-center justify-between border-b border-line px-3 py-2`}>
-        <h2 className="font-semibold">Chat</h2>
+      <div className={`flex items-center justify-between border-b border-line px-3 py-2 short:py-1`}>
+        <h2 className="font-semibold land:hidden">Chat</h2>
         <div
           className="flex gap-1"
           role="tablist"
@@ -167,7 +167,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
         </div>
       ) : tab === "people" ? (
         <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" className="flex min-h-0 flex-1 flex-col">
-        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-y-contain p-2">
           {members.map((m) => (
             <li key={m.userId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-raised">
               <Avatar name={m.name} size={32} />
@@ -255,7 +255,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
               ref={listRef}
               role="log"
               aria-live="polite"
-              className="h-full space-y-0.5 overflow-y-auto px-2 pb-2 pt-4 text-sm"
+              className="h-full space-y-0.5 overflow-y-auto overscroll-y-contain px-2 pb-2 pt-4 text-sm"
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -339,7 +339,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
             </div>
           )}
 
-          <form className="relative flex items-center gap-2 border-t border-line p-2" onSubmit={submit}>
+          <form className="relative flex items-center gap-2 border-t border-line p-2 short:p-1.5" onSubmit={submit}>
             {picker === "composer" && (
               <div className="absolute bottom-14 left-2 right-2 z-10 flex justify-end">
                 <Suspense fallback={<p className="rounded bg-raised p-2 text-xs">Loading…</p>}>
@@ -347,12 +347,14 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 </Suspense>
               </div>
             )}
-            <Avatar name={me} size={28} />
+            <span className="contents land:hidden">
+              <Avatar name={me} size={28} />
+            </span>
             <div className="flex min-w-0 flex-1 items-end rounded-md bg-raised pl-4 pr-1 ring-1 ring-transparent focus-within:ring-white/30">
               <textarea
                 ref={composer}
                 rows={1}
-                className="max-h-28 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-5 outline-none placeholder:text-muted"
+                className="max-h-28 min-h-10 short:min-h-9 min-w-0 flex-1 resize-none bg-transparent py-2.5 short:py-2 text-base leading-5 outline-none placeholder:text-muted"
                 value={draft}
                 maxLength={CHAT_MAX_CHARS}
                 onChange={(e) => {
@@ -375,7 +377,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 <Icon name="smile" size={20} />
               </button>
             </div>
-            <button className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-signal text-on-signal disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
+            <button className="grid h-11 w-11 short:h-10 short:w-10 shrink-0 place-items-center rounded-md bg-signal text-on-signal disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
               <Icon name="send" size={18} />
             </button>
           </form>

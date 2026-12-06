@@ -32,6 +32,11 @@ body,
 #root {
   height: 100%;
 }
+/* @state UI-12 — no pull-to-refresh and no scroll chaining from the page: a swipe at the end of a list must not drag the whole page. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
 /* Mobile browsers show and hide their address bar: 100% can be taller than what you can see, which hides the bottom of the page. */
 @supports (height: 100dvh) {
   html {
@@ -58,6 +63,8 @@ h2 {
 /* A phone held sideways: too short for the stacked layout, so use the two-column one (video | chat). */
 /* a phone turned sideways. The width floor matters: an upright phone with the keyboard open is also wider than it is tall and short, and must keep the upright layout */
 @custom-variant land (@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px));
+/* a short screen (a phone with Chrome's bars showing): trims spacing so the video, the chat and the message box all fit without scrolling the page */
+@custom-variant short (@media (max-height: 700px));
 
 /* Visible keyboard focus everywhere, none for mouse. */
 /* Chat text boxes show focus on their wrapper (a soft neutral ring) instead of the yellow outline; the caret marks the field. */
@@ -96,4 +103,11 @@ h2 {
   .animate-pulse {
     animation: none;
   }
+}
+
+/* @state UI-15 — an empty message box is one line however narrow it gets: the placeholder is clipped, not wrapped (field-sizing would grow the box for a wrapped placeholder). */
+textarea[data-chat-input]::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

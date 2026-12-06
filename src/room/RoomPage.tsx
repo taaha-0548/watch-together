@@ -362,10 +362,10 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
 
   return (
     <div ref={roomEl} className="flex h-full flex-col bg-bg" style={strip ? { height: kbHeight } : undefined}>
-      <header className={`${fsOn || strip ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 sm:px-4 land:py-1`}>
+      <header className={`${fsOn || strip ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2 short:gap-y-1 short:py-1 sm:px-4 land:py-1`}>
         <Brand />
         {/* search-style bar, the way video sites take a link or query */}
-        <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto land:max-w-[20rem]">
+        <form onSubmit={loadUrl} className="order-last flex min-w-0 basis-full md:order-none md:mx-auto md:max-w-xl md:flex-1 md:basis-auto land:order-none land:flex-1 land:basis-0">
           <input
             className="min-w-0 flex-1 min-h-10 rounded-l-md border border-line bg-bg px-4 py-2 text-sm pointer-coarse:text-base outline-none focus:border-link"
             placeholder="Paste a YouTube link to play it for everyone"
@@ -375,11 +375,12 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             onChange={(e) => setUrl(e.target.value)}
           />
           <button className="min-h-10 border border-l-0 border-line bg-raised px-4 text-sm font-medium hover:bg-hover">Play</button>
-          <button type="button" onClick={addToQueue} className="min-h-10 rounded-r-md border border-l-0 border-line bg-raised px-4 text-sm font-medium hover:bg-hover">
-            Add to queue
+          <button type="button" onClick={addToQueue} aria-label="Add to queue" className="min-h-10 rounded-r-md border border-l-0 border-line bg-raised px-4 land:px-3 text-sm font-medium hover:bg-hover">
+            <span className="land:hidden">Add to queue</span>
+            <span className="hidden land:inline" aria-hidden="true">+ Queue</span>
           </button>
         </form>
-        <div className="ml-auto flex items-center gap-3 md:ml-0">
+        <div className="ml-auto flex items-center gap-3 land:gap-2 md:ml-0">
           <AvatarStack names={names} />
           {state.isOwner && <SettingsDialog session={session} pillClass={pill} />}
           <button className={pill} onClick={share}>
@@ -399,9 +400,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
         </div>
       </header>
 
-      <main className={`${fsOn ? "relative block overflow-hidden p-0" : strip ? "relative flex flex-col gap-2 overflow-hidden p-2 [&>aside]:!min-h-0" : "flex flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_300px] land:gap-3 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
-        <section className={fsOn ? "absolute inset-0" : `min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
-          <div className={`group/player relative mx-auto aspect-video w-full overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:!aspect-auto max-lg:!h-px max-lg:!w-px max-lg:!max-h-none max-lg:opacity-0" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-9.5rem)]`}>
+      <main className={`${fsOn ? "relative block overflow-hidden p-0" : strip ? "relative flex flex-col gap-2 overflow-hidden p-2 [&>aside]:!min-h-0" : "flex flex-col gap-3 short:gap-2 short:p-2 overflow-y-auto overscroll-y-contain p-3 sm:p-4 lg:grid lg:gap-4 lg:overflow-hidden land:grid land:grid-cols-[minmax(0,1fr)_clamp(16rem,34vw,300px)] land:gap-2 land:overflow-hidden land:p-2"} min-h-0 flex-1 ${wide ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_380px]"}`}>
+        <section className={fsOn ? "absolute inset-0" : `relative min-w-0 shrink-0 lg:overflow-y-auto lg:pr-1 land:overflow-y-auto ${strip ? "[&>:not(:first-child)]:hidden" : ""}`}>
+          <div className={`group/player relative mx-auto aspect-video w-full portrait:short:w-[min(100%,calc(28dvh*16/9))] land:w-[min(100%,calc((100dvh-7.3rem)*16/9))] overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:left-0 max-lg:top-0 max-lg:-z-10 max-lg:!aspect-auto max-lg:!h-28 max-lg:!w-[200px] max-lg:!max-h-none max-lg:[clip-path:inset(50%)]" : ""} ${fsOn ? "!aspect-auto h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-7.3rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
             <HoldSpeed session={session} />
             {fsOn && (
@@ -422,7 +423,7 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
             )}
             {!fsOn && (
               // on the right edge of the picture, under YouTube's own icons: faint until the pointer is over the player or a button has focus
-              <div className="absolute right-3 top-14 z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
+              <div className="absolute right-3 top-14 portrait:max-lg:top-2 z-10 flex flex-col gap-1.5 opacity-60 transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 group-hover/player:opacity-100">
                 <button className={overlayBtn} onClick={() => setTheater((v) => !v)} aria-pressed={theater} aria-label="Theater mode" title="Theater mode (T)">
                   <Icon name="theater" size={20} />
                 </button>
@@ -470,6 +471,9 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               </div>
             )}
           </div>
+          {/* @state UI-10 — on an upright phone the notices (autoplay blocked, live, ad, waiting…) sit over the bottom of the picture instead of
+              taking a row each: a banner must never push the message box off a small screen. Elsewhere they stay in the page flow. */}
+          <div className="contents portrait:max-lg:absolute portrait:max-lg:inset-x-2 portrait:max-lg:z-[8] portrait:max-lg:flex portrait:max-lg:-translate-y-full portrait:max-lg:flex-col portrait:max-lg:gap-1 portrait:max-lg:pb-2 portrait:max-lg:[&>*]:!mt-0 portrait:max-lg:[&>*]:!p-2 portrait:max-lg:[&>*]:!text-xs portrait:max-lg:[&_button]:!min-h-8 portrait:max-lg:[&_button]:!px-3 portrait:max-lg:[&>*]:!bg-black/85 portrait:max-lg:[&>*]:!text-[#f2efe8]">
           {state.autoplayBlocked && (
             // @state PLY-10 — autoplay blocked: a banner outside the player; the tap starts playback and resyncs
             <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">
@@ -529,14 +533,15 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
               . Chat still works.
             </p>
           )}
+          </div>
 
-          <div className={`flex items-center justify-between gap-3 ${fsOn ? "hidden" : "mt-3"}`}>
+          <div className={`flex items-center justify-between gap-3 ${fsOn ? "hidden" : "mt-3 short:mt-2"}`}>
             <div className="min-w-0 land:hidden">
-              <h1 className="truncate text-xl font-semibold tracking-tight">{state.roomName}</h1>
-              <p role="status" aria-live="polite" className="mt-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted">
-                <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
+              <h1 className="truncate text-xl short:text-lg font-semibold tracking-tight">{state.roomName}</h1>
+              <p role="status" aria-live="polite" className="mt-1 truncate font-mono text-xs uppercase tracking-wider text-muted">
+                <span className={`mr-2 inline-block h-2 w-2 rounded-full align-middle ${dot}`} />
                 {chip.label}
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true"> · </span>
                 {names.length} watching
               </p>
             </div>

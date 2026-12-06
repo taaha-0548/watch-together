@@ -19,7 +19,7 @@ export function QueuePanel({ session }: { session: RoomSession }) {
     );
   }
   return (
-    <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2" aria-label="Up next">
+    <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-y-contain p-2" aria-label="Up next">
       {queue.map((item, i) => (
         <li key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-raised">
           <img

@@ -44,7 +44,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos>(loadPos);
   const kbHeight = useKeyboardHeight();
-  const lift = kbHeight === null ? null : liftAboveKeyboard(window.innerHeight, kbHeight);
+  const lift = kbHeight === null ? null : liftAboveKeyboard(window.innerHeight, kbHeight, true);
   const posRef = useRef(pos);
   posRef.current = pos;
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);

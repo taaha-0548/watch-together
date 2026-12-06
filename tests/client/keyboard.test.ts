@@ -29,12 +29,10 @@ describe("keyboard", () => {
     expect(liftAboveKeyboard(800, 400)).toBe(408);
   });
 
-  // KNOWN BUG (fix comes later): Chrome on Android shrinks the whole page for the keyboard (index.html sets interactive-widget=resizes-content),
-  // so layout and visual heights are equal and the lift is always null: the floating chat then keeps its fullscreen offset and the composer
-  // slides off the top of a short screen. The fix gives the function a third argument, "the keyboard is open" (known from the text-box focus
-  // and the remembered full height), and returns a small offset instead of null. Written with it.fails so `npm test` stays green while the bug
-  // exists; when the fix lands this test starts passing, vitest reports it as failing, and the fix removes the ".fails".
-  it.fails("[UI-09] when the page shrinks together with the keyboard, a keyboard known to be open still gives the chat a small offset (not null)", () => {
+  // Chrome on Android shrinks the whole page for the keyboard (index.html sets interactive-widget=resizes-content), so layout and visual
+  // heights are equal and the difference alone says "no keyboard". A keyboard known to be open (text-box focus plus the remembered full
+  // height) still gets a small offset, or the floating chat keeps its fullscreen position and slides off the top of a short screen.
+  it("[UI-09] when the page shrinks together with the keyboard, a keyboard known to be open still gives the chat a small offset (not null)", () => {
     const lift = liftAboveKeyboard as (layoutHeight: number, visualHeight: number, keyboardOpen?: boolean) => number | null;
     const offset = lift(155, 155, true);
     expect(offset, "equal layout and visual heights with the keyboard open must not mean 'no keyboard'").not.toBeNull();
