@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getClientId, readLocal, writeLocal } from "../../src/app/storage";
+import { eraseRoomLocal, getClientId, readLocal, writeLocal } from "../../src/app/storage";
 
 describe("storage unavailable", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -20,5 +20,31 @@ describe("storage unavailable", () => {
     vi.stubGlobal("localStorage", undefined);
     expect(readLocal("x")).toBeNull();
     expect(() => writeLocal("k", "v")).not.toThrow();
+  });
+});
+
+describe("erasing a room from this browser", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("[ROOM-10] the joined name, owner token and passcode of that room are removed; other rooms and the person's own settings stay", () => {
+    const data = new Map<string, string>([
+      ["wt.joined.r1", "Sam"],
+      ["wt.owner.r1", "tok"],
+      ["wt.pass.r1", "pw"],
+      ["wt.joined.r2", "Sam"],
+      ["wt.name", "Sam"],
+      ["wt.clientId", "abcdefgh"],
+    ]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k) });
+    eraseRoomLocal("r1");
+    expect([...data.keys()].sort()).toEqual(["wt.clientId", "wt.joined.r2", "wt.name"]);
+  });
+
+  it("[ROOM-10] erasing never throws when storage is blocked", () => {
+    const boom = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: boom, setItem: boom, removeItem: boom });
+    expect(() => eraseRoomLocal("r1")).not.toThrow();
   });
 });

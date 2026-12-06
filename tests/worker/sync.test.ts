@@ -188,7 +188,7 @@ describe("playback over the real Durable Object", () => {
     expect(pb.posAtRef).toBeGreaterThan(20); // frozen at the *computed* position, not the stale one
     expect(pb.posAtRef).toBeLessThan(40);
     const expire = (await deadlines(body.roomId)).find((r) => r.kind === "expire")!;
-    expect(expire.at).toBeGreaterThan(Date.now() + 29 * 24 * 3600 * 1000);
+    expect(expire.at).toBeGreaterThan(Date.now() + 23 * 3600 * 1000);
   });
 
   it("[MEM-02] a refresh (same clientId back within the grace window) keeps the same userId, says nothing, and keeps playing", async () => {

@@ -1,6 +1,6 @@
 import type { Settings } from "./protocol";
 
-export type Action = "playback" | "queue.add" | "queue.edit" | "settings" | "moderate";
+export type Action = "playback" | "queue.add" | "queue.edit" | "settings" | "moderate" | "close";
 
 /**
  * @state PERM-01 — an allowed action passes.
@@ -19,5 +19,7 @@ export function check(settings: Settings, action: Action, isOwner: boolean): { o
       return { ok: false, reason: "Only the room owner can change room settings." };
     case "moderate":
       return { ok: false, reason: "Only the room owner can remove people." };
+    case "close":
+      return { ok: false, reason: "Only the room owner can close the room." };
   }
 }

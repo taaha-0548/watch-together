@@ -45,6 +45,8 @@ interface Attachment {
   /** Last player state this member reported (Wait for everyone, section 4.6). Absent = never reported (no player). */
   /** Removed by the owner: the close is deliberate, so no "left" line (CONN-10). */
   kicked?: boolean;
+  /** The room was closed and wiped: the socket's close must not touch storage again (ROOM-10). */
+  roomClosed?: boolean;
   /** When this browser joined ("longest-present" decides who may claim an absent owner's room). */
   since?: number;
   ps?: "loading" | "buffering" | "ready" | "playing" | "ad";
@@ -53,7 +55,7 @@ interface Attachment {
   lastTypingAt?: number;
 }
 
-const EXPIRY_MS = 30 * 24 * 3600 * 1000; // idle rooms are deleted after 30 days
+const EXPIRY_MS = 24 * 3600 * 1000; // idle rooms are deleted after 1 day
 /** A refresh or a flaky reconnect is invisible if the same person is back within this window (MEM-02, ROOM-04). */
 const GRACE_MS = 8000;
 /** The owner has been away this long: the longest-present member may claim ownership (PERM-05). */
@@ -600,6 +602,7 @@ export class RoomDO extends DurableObject<Env> {
     }
 
     const att = this.attachment(ws);
+    if (att?.roomClosed) return; // closed a moment ago: ignore whatever was still on the wire
 
     if (msg.type === "hello") {
       // @state CONN-12 — protocol version gate; no partial operation.
@@ -838,6 +841,13 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === "room.close") {
+      // @state ROOM-10 — the owner closes the room: every socket gets the closed code, and all stored data (chat, queue, playback, deadlines, alarm) is erased.
+      if (!this.allowed(ws, att, "close")) return;
+      await this.closeRoom();
+      return;
+    }
+
     if (msg.type === "kick") {
       // @state CONN-10 — the owner removes a member: their socket is closed with reason "kicked" and their client must not reconnect.
       if (!this.allowed(ws, att, "moderate")) return;
@@ -1007,8 +1017,28 @@ export class RoomDO extends DurableObject<Env> {
     }
   }
 
+  /** @state ROOM-10 — erase everything, then tell every connected socket. Nothing is written after the wipe. */
+  private async closeRoom() {
+    const sockets = this.ctx.getWebSockets();
+    for (const s of sockets) {
+      const a = this.attachment(s);
+      if (a) s.serializeAttachment({ ...a, roomClosed: true } satisfies Attachment);
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.ensureSchema(); // this instance outlives the wipe: empty tables, so the next request sees ROOM-01
+    for (const s of sockets) {
+      try {
+        s.close(CLOSE.closed, "closed");
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+
   private async onSocketGone(ws: WebSocket) {
     const att = this.attachment(ws);
+    if (att?.roomClosed) return; // the room no longer exists: no broadcast, no deadline
     if (att?.replaced) return; // a newer socket for the same client already took over
     if (att?.kicked) {
       // removed on purpose: no "left" line, just the shorter list
@@ -1031,7 +1061,7 @@ export class RoomDO extends DurableObject<Env> {
     }
     if (this.members(ws).length === 0) {
       // @state ROOM-04 — idle: after the grace window freeze at the computed position (so a later joiner
-      // doesn't "resume" into the far future) and run the 30-day expiry clock.
+      // doesn't "resume" into the far future) and run the 1-day expiry clock.
       await this.setDeadline("idle-freeze", Date.now() + GRACE_MS);
       await this.setDeadline("expire", Date.now() + EXPIRY_MS);
     }
@@ -1115,7 +1145,7 @@ export class RoomDO extends DurableObject<Env> {
     }
     if (due.includes("expire")) {
       if (this.members().length === 0) {
-        // @state ROOM-07 — idle > 30 days: delete everything, including alarms.
+        // @state ROOM-07 — idle > 1 day: delete everything, including alarms.
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll();
         // This instance can outlive the wipe: give it empty tables so the next request sees ROOM-01, not a crash.

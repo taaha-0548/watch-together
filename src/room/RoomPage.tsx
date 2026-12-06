@@ -83,7 +83,16 @@ export function RoomPage({ roomId }: { roomId: string }) {
 
   if (roomGone || conn.s === "gone") {
     return (
-      <Screen title="This room no longer exists" body="Rooms are deleted after 30 days without anyone in them.">
+      <Screen title="This room no longer exists" body="Rooms are deleted after a day without anyone in them.">
+        <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" href="/">
+          Create a new room
+        </a>
+      </Screen>
+    );
+  }
+  if (conn.s === "closed") {
+    return (
+      <Screen title="The owner closed this room" body="Its chat, queue and video are erased, and this browser has forgotten the room.">
         <a className="mt-6 inline-block rounded-md bg-signal px-5 py-2.5 font-medium text-on-signal" href="/">
           Create a new room
         </a>

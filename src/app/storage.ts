@@ -17,6 +17,22 @@ export function writeLocal(key: string, value: string): void {
   }
 }
 
+export function removeLocal(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* nothing to remove */
+  }
+}
+
+/**
+ * @state ROOM-10 — everything this browser kept about a room that no longer exists: the name it joined with, the owner token and the passcode.
+ * (The name and the shortcut setting are the person's, not the room's, and stay.)
+ */
+export function eraseRoomLocal(roomId: string): void {
+  for (const k of ["joined", "owner", "pass"]) removeLocal(`wt.${k}.${roomId}`);
+}
+
 let memoryClientId: string | null = null;
 /** Stable per browser profile (CONN-13): two tabs share it, two devices don't. */
 export function getClientId(): string {

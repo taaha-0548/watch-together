@@ -1,7 +1,8 @@
 import { PROTOCOL_VERSION, type ChatMessage, type ClientMsg, type CmdBody, type Playback, type ServerMsg, type Settings, type Unplayable } from "../../shared/protocol";
 import { expectedPosition } from "../../shared/sync-math";
-import { getClientId, readLocal, writeLocal } from "../app/storage";
+import { eraseRoomLocal, getClientId, readLocal, writeLocal } from "../app/storage";
 import * as chat from "../chat/chat-state";
+import { initialChat } from "../chat/chat-state";
 import { createYouTubePlayer, loadYouTubeApi } from "../player/youtube";
 import { ClockSync, RECALIBRATE_MS } from "../sync/clock";
 import { SyncEngine } from "../sync/engine";
@@ -40,7 +41,10 @@ export class RoomSession {
       clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>),
-      onState: (conn) => useRoom.getState().set({ conn }),
+      onState: (conn) => {
+        useRoom.getState().set({ conn });
+        if (conn.s === "closed" || conn.s === "gone") this.eraseEverything();
+      },
       onMessage: (m) => this.onMessage(m),
     });
     window.addEventListener("online", this.onOnline);
@@ -431,6 +435,31 @@ export class RoomSession {
   }
   lockRoom(locked: boolean) {
     this.connector.send({ type: "room.lock", locked });
+  }
+  /** @state ROOM-10 — owner only (the server checks): erases the room for everyone. */
+  closeRoom() {
+    this.connector.send({ type: "room.close" });
+  }
+  /** The room is gone for good: forget what this browser kept about it and drop everything held in memory (chat, queue, people, video). */
+  private eraseEverything() {
+    eraseRoomLocal(this.roomId);
+    this.detachPlayer();
+    useRoom.getState().set({
+      roomName: "",
+      members: [],
+      playback: null,
+      queue: [],
+      lines: [],
+      chat: initialChat(),
+      userId: null,
+      isOwner: false,
+      replyTo: null,
+      waiting: [],
+      videoInfo: null,
+      unplayable: null,
+      room: { locked: false, passcode: false },
+      owner: { userId: null, claimUserId: null },
+    });
   }
   kick(userId: string) {
     this.connector.send({ type: "kick", userId });

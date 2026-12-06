@@ -259,7 +259,7 @@ Ownership: the room creator gets an owner token (random, stored in `localStorage
 - Check `Origin` on the WebSocket upgrade; reject unknown origins.
 - Optional: put the whole site behind **Cloudflare Access** (email allowlist). Document how in the README; don't make it required.
 - Validate every message with Zod; cap message sizes; rate-limit per connection; drop and close on repeated abuse.
-- Don't log chat contents. Chat history: keep last 500 messages per room; delete rooms idle > 30 days (Durable Object alarm).
+- Don't log chat contents. Chat history: keep last 500 messages per room; delete rooms idle > 1 day (Durable Object alarm); the owner can also close a room, which erases it at once (ROOM-10).
 - Don't set a strict `Referrer-Policy` that strips the referrer for the YouTube embed (YouTube requires client identification via the HTTP Referer; error 153 otherwise). Set the `origin` player parameter to the site origin.
 
 ---
@@ -362,6 +362,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | CONN-09 | Unauthorized | Wrong/missing passcode, or origin rejected | Socket closed by server with typed reason; nothing about the room leaked except "passcode required" | Passcode prompt (retry) or error screen |
 | CONN-10 | Kicked | Owner kicks this member | Server closes with reason `kicked`; client must not auto-reconnect | "You were removed" screen |
 | CONN-11 | Room gone | Room expired/deleted (ROOM-07) | No auto-reconnect | "Room no longer exists" + "Create new room" |
+| CONN-15 | Room closed | Owner closed the room (ROOM-10): close code 4009 | No auto-reconnect; the browser forgets the room (joined name, owner token, passcode) and drops chat, queue, people and the player from memory | "The owner closed this room" + "Create a new room" |
 | CONN-12 | Version mismatch | Client protocol version ≠ server | No partial operation | "Update available — reload" |
 | CONN-13 | Duplicate tab | Same `clientId` opens a second socket | One presence per `clientId`: the newest socket replaces the older one (same `userId` kept); the old socket is closed with code 4006 `replaced` and must not auto-reconnect (decided, OPEN-07) | Old tab shows "Opened in another tab — Use here" |
 | CONN-14 | Half-open socket | No server message for 2× heartbeat interval | Treated as dead | Force close → CONN-07 |
@@ -375,9 +376,10 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | ROOM-04 | Idle (no members) | Last socket closes | After an 8 s grace window (so a page refresh does not pause a solo room), playback is forced to `paused` at the computed position (so a later joiner doesn't "resume" into a far future position); expiry alarm scheduled | Join → ROOM-03; alarm → ROOM-07 |
 | ROOM-05 | Woken from hibernation / evicted & restarted | Message after hibernation or eviction | In-memory state is rebuilt from SQLite + `getWebSockets()` + socket attachments in the constructor; no state lives only in memory | Continues as ROOM-03 |
 | ROOM-06 | Locked | Owner locks room | New joins rejected (CONN-09 with reason `locked`); existing members unaffected | Unlock → ROOM-03 |
-| ROOM-07 | Expired | Idle > 30 days (alarm) | All storage deleted (`deleteAll`), all alarms cleared | ROOM-01 |
+| ROOM-07 | Expired | Idle > 1 day (alarm; decided, was 30 days) | All storage deleted (`deleteAll`), all alarms cleared | ROOM-01 |
 | ROOM-08 | Storage failure | SQLite write throws | Mutation is **not** broadcast; sender gets `error` with a retryable code | State unchanged |
 | ROOM-09 | Platform quota exceeded | Free-tier daily limit hit (operations fail until 00:00 UTC) | Client shows "Service limit reached, resets at 05:00 PKT" instead of a reconnect loop | Recovers after reset |
+| ROOM-10 | Closed by owner | Owner confirms "Close room" (decided) | Owner only (anyone else: `forbidden`). All storage (chat, queue, playback, settings, members, deadlines) and the alarm are deleted at once; every connected socket is closed with 4009 `closed`; nothing is written afterwards, no "left" line, no new expiry deadline | ROOM-01 (the link answers "Room no longer exists"; clients → CONN-15) |
 
 ### 11.3 Member / presence
 | ID | State | Trigger | Invariant | Terminal outcome |

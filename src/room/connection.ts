@@ -17,6 +17,7 @@ export type ConnState =
   | { s: "unauthorized"; reason: UnauthorizedReason } // CONN-09: passcode needed/wrong, or the room is locked
   | { s: "kicked" } // CONN-10
   | { s: "gone" } // CONN-11
+  | { s: "closed" } // CONN-15
   | { s: "mismatch" }; // CONN-12
 
 export type ConnEvent =
@@ -34,7 +35,7 @@ export type ConnEvent =
 
 export const initialConn: ConnState = { s: "gate" };
 
-const isTerminal = (s: ConnState) => s.s === "gone" || s.s === "mismatch" || s.s === "replaced" || s.s === "unauthorized" || s.s === "kicked";
+const isTerminal = (s: ConnState) => s.s === "gone" || s.s === "closed" || s.s === "mismatch" || s.s === "replaced" || s.s === "unauthorized" || s.s === "kicked";
 const attemptOf = (s: ConnState): number =>
   s.s === "connecting" || s.s === "handshaking" || s.s === "reconnecting" ? s.attempt : 0;
 
@@ -75,6 +76,8 @@ export function connReducer(state: ConnState, ev: ConnEvent): ConnState {
       if (ev.code === CLOSE.unauthorized) return { s: "unauthorized", reason: UnauthorizedReason.safeParse(ev.reason).data ?? "passcode-required" };
       // @state CONN-10 — removed by the owner: never auto-reconnect.
       if (ev.code === CLOSE.kicked) return { s: "kicked" };
+      // @state CONN-15 — the owner closed the room: never auto-reconnect, and say who did it (not "expired").
+      if (ev.code === CLOSE.closed) return { s: "closed" };
       // @state CONN-11 — never auto-reconnect to a vanished room.
       if (ev.code === CLOSE.roomGone) return { s: "gone" };
       // @state CONN-12 — no partial operation on a version mismatch.

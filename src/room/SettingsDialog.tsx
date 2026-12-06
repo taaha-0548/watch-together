@@ -9,6 +9,7 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
   const settings = useRoom((s) => s.settings);
   const room = useRoom((s) => s.room);
   const [pass, setPass] = useState("");
+  const [confirmClose, setConfirmClose] = useState(false);
   const sel = "min-h-10 w-full rounded-md border border-line bg-bg px-3 text-sm pointer-coarse:text-base"; // 16 px on touch: iOS zooms the page on smaller text
   return (
     <>
@@ -93,6 +94,24 @@ export function SettingsDialog({ session, pillClass }: { session: RoomSession; p
             {room.passcode && (
               <button type="button" className="mt-2 min-h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-hover" onClick={() => session.setPasscode(null)}>
                 Remove the passcode
+              </button>
+            )}
+          </div>
+          <div className="border-t border-line pt-4">
+            <p className="text-sm font-medium">Close the room</p>
+            <p className="mt-1 text-xs text-muted">Ends the room for everyone and erases its chat, queue and video. This can’t be undone.</p>
+            {confirmClose ? (
+              <div className="mt-2 flex gap-2">
+                <button type="button" className="min-h-10 rounded-md bg-danger px-4 text-sm font-medium text-white" onClick={() => session.closeRoom()}>
+                  Yes, close and erase
+                </button>
+                <button type="button" className="min-h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-hover" onClick={() => setConfirmClose(false)}>
+                  Keep the room
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="mt-2 min-h-10 rounded-md border border-danger/60 px-4 text-sm font-medium text-danger hover:bg-danger/10" onClick={() => setConfirmClose(true)}>
+                Close room…
               </button>
             )}
           </div>

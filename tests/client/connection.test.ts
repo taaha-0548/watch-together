@@ -79,6 +79,14 @@ describe("connection state machine", () => {
     expect(connReducer(gone, { t: "offline" })).toBe(gone);
   });
 
+  it("[CONN-15] close 4009 => room closed by the owner, never reconnects, and is a different state from 'gone'", () => {
+    const closed = connReducer(connected, { t: "close", code: CLOSE.closed });
+    expect(closed).toEqual({ s: "closed" });
+    expect(canSendCommands(closed)).toBe(false);
+    expect(connReducer(closed, { t: "close", code: 1006 })).toBe(closed);
+    expect(connReducer(closed, { t: "offline" })).toBe(closed);
+  });
+
   it("[CONN-12] close 4005 => version mismatch, no partial operation", () => {
     const m = connReducer({ s: "handshaking", attempt: 0 }, { t: "close", code: CLOSE.versionMismatch });
     expect(m).toEqual({ s: "mismatch" });

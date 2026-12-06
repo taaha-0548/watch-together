@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { join, relative } from "node:path";
 
 const root = process.cwd();
-const spec = readFileSync(join(root, "instructions.md"), "utf8");
+const spec = readFileSync(join(root, "instructions.md"), "utf8").replace(/\r\n/g, "\n"); // CRLF checkouts (Windows autocrlf) parse the same
 const phases = JSON.parse(readFileSync(join(root, "scripts/phases.json"), "utf8")) as {
   current: number;
   phases: Record<string, string[]>;

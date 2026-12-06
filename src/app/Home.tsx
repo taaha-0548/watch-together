@@ -77,7 +77,7 @@ export function Home() {
                 {error}
               </p>
             )}
-            <p className="mt-4 text-sm text-muted">No accounts. A room is deleted after 30 days with nobody in it.</p>
+            <p className="mt-4 text-sm text-muted">No accounts. A room is deleted after a day with nobody in it, or when its owner closes it.</p>
           </form>
         </section>
 

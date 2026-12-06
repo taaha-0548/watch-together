@@ -24,6 +24,8 @@ export const CLOSE = {
   unauthorized: 4007,
   /** The owner removed this member (CONN-10). */
   kicked: 4008,
+  /** The owner closed the room: everything on the server is already erased (ROOM-10). */
+  closed: 4009,
   /** Same clientId connected elsewhere: this socket was replaced (CONN-13). */
   replaced: 4006,
   tooBig: 1009,
@@ -191,6 +193,8 @@ export const ClientMsg = z.discriminatedUnion("type", [
   z.object({ type: z.literal("owner.claim") }),
   z.object({ type: z.literal("queue.vote"), itemId: ChatIdSchema, on: z.boolean() }),
   z.object({ type: z.literal("kick"), userId: z.string().min(1).max(64) }),
+  /** Owner: close the room and erase everything in it (ROOM-10). */
+  z.object({ type: z.literal("room.close") }),
   z.object({ type: z.literal("settings.update"), settings: SettingsSchema.partial() }),
   z.object({ type: z.literal("queue.add"), id: ChatIdSchema, videoId: VideoIdSchema, startAt: z.number().finite().min(0).optional() }),
   z.object({ type: z.literal("queue.remove"), itemId: ChatIdSchema }),
