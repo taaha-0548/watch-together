@@ -377,7 +377,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                 <Icon name="smile" size={20} />
               </button>
             </div>
-            <button className="grid h-11 w-11 short:h-10 short:w-10 shrink-0 place-items-center rounded-md bg-signal text-on-signal disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
+            <button onMouseDown={(e) => e.preventDefault()} className="grid h-11 w-11 short:h-10 short:w-10 shrink-0 place-items-center rounded-md bg-signal text-on-signal disabled:opacity-40" aria-label="Send" disabled={!draft.trim()}>
               <Icon name="send" size={18} />
             </button>
           </form>

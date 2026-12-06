@@ -227,7 +227,7 @@ export function FullscreenChat({ session, composing, onOpen, onClose }: { sessio
           <button type="button" aria-label="Close chat box" title="Close (Esc)" onClick={onClose} className="grid min-h-9 min-w-9 place-items-center rounded-md text-white/80 hover:bg-white/10">
             <Icon name="close" size={16} />
           </button>
-          <button type="submit" aria-label="Send" className="grid min-h-9 min-w-9 place-items-center rounded-md bg-signal text-on-signal">
+          <button type="submit" aria-label="Send" onMouseDown={(e) => e.preventDefault()} className="grid min-h-9 min-w-9 place-items-center rounded-md bg-signal text-on-signal">
             <Icon name="send" size={16} />
           </button>
         </form>

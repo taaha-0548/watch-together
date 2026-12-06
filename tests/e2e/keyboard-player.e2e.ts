@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createRoom, fmt, messageList, openKeyboard, openRoom, player, rect, seedChat } from "./helpers";
+import { createRoom, expectFullyInside, fmt, messageList, openKeyboard, openRoom, player, rect, seedChat } from "./helpers";
 
 const VIEW = { width: 412, height: 800 };
 const KEYBOARD = 340;
@@ -34,4 +34,31 @@ test("[UI-11] guard: the chat list stays tall with the keyboard open (must keep 
   await openKeyboard(page, KEYBOARD);
   const list = await rect(messageList(page));
   expect(list.height, `chat list should be at least ${LIST_MIN}px tall with the keyboard open, measured ${fmt(list)}`).toBeGreaterThanOrEqual(LIST_MIN);
+});
+
+// [UI-17] Tapping the link box opens the keyboard; the header holding it must stay, or the box loses focus and the keyboard closes at once.
+test("[UI-17] focusing the link box with the keyboard open keeps the box on screen and focused", async ({ page }) => {
+  const room = await createRoom(page);
+  await openRoom(page, room, VIEW);
+  const link = page.getByLabel("YouTube link");
+  await link.focus();
+  await page.setViewportSize({ width: VIEW.width, height: VIEW.height - KEYBOARD });
+  await page.waitForTimeout(800);
+  await expect(link, "the link box must still be focused").toBeFocused();
+  await expectFullyInside(page, link, "the link box");
+});
+
+// [UI-16] On a phone the first tap on Send must send, not just close the keyboard.
+test("[UI-16] tapping Send with the keyboard open sends at once and keeps the message box focused", async ({ page }) => {
+  const room = await createRoom(page);
+  await openRoom(page, room, VIEW);
+  const box = page.locator("textarea[data-chat-input]");
+  await box.fill("sent on the first tap");
+  await openKeyboard(page, KEYBOARD);
+  await expect(box).toBeFocused();
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const b = await rect(send);
+  await page.touchscreen.tap(b.left + b.width / 2, b.top + b.height / 2);
+  await expect(messageList(page)).toContainText("sent on the first tap");
+  await expect(box, "the keyboard must stay open").toBeFocused();
 });

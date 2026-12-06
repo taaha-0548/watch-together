@@ -258,7 +258,19 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
   const [copied, setCopied] = useState(false);
   const [fsOn, setFsOn] = useState(false);
   const kbHeight = useKeyboardHeight();
-  const strip = kbHeight !== null && !fsOn;
+  // The chat-only layout is for typing in the chat. Tapping the link box (in the header) must not hide the header: the box would lose focus and the keyboard would close at once.
+  const [chatFocused, setChatFocused] = useState(false);
+  useEffect(() => {
+    const sync = () => setChatFocused(!!document.activeElement?.closest("[data-chat-input]"));
+    const later = () => void setTimeout(sync, 0); // during focusout the next field is not active yet
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", later);
+    return () => {
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", later);
+    };
+  }, []);
+  const strip = kbHeight !== null && !fsOn && chatFocused;
   // the page stops scrolling while typing: bring it back to the top so the small player and the chat are what you see
   useEffect(() => {
     if (strip) document.querySelector("main")?.scrollTo(0, 0);
