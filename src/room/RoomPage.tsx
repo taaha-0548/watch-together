@@ -426,8 +426,8 @@ function RoomView({ session, roomId }: { session: RoomSession; roomId: string })
           <div className={`group/player relative mx-auto aspect-video w-full portrait:short:w-[min(100%,calc(28dvh*16/9))] land:w-[min(100%,calc((100dvh-7.3rem)*16/9))] overflow-hidden rounded-lg bg-black [color-scheme:dark] ${strip ? "max-lg:pointer-events-none max-lg:absolute max-lg:left-0 max-lg:top-0 max-lg:-z-10 max-lg:!aspect-auto max-lg:!h-28 max-lg:!w-[200px] max-lg:!max-h-none max-lg:[clip-path:inset(50%)]" : ""} ${fsOn ? "!aspect-auto !w-full h-full !max-h-none !rounded-none portrait:!aspect-video portrait:!h-auto portrait:mt-14" : wide ? "lg:max-h-[calc(100dvh-8.5rem)]" : "lg:max-h-[calc(100dvh-13.5rem)]"} land:max-h-[calc(100dvh-7.3rem)]`}>
             <PlayerHost session={session} hostRef={playerEl} />
             {fsOn && (
-              // @state UI-19 — in fullscreen a tap on the picture does nothing (YouTube's own tap-to-pause is covered); its top and bottom rows (title, seek bar) stay free, and play/pause is the button in the column on the right
-              <div aria-hidden data-fs-shield className="absolute inset-x-0 bottom-[16%] top-[16%] z-[4]" />
+              // @state UI-19 — in fullscreen the only thing covered is the middle of the picture, where YouTube's big play/pause button sits, so a stray tap cannot pause; everything else (its title row, seek bar, and a tap anywhere else to show its controls) stays YouTube's. Play/pause is the button in the column on the right
+              <div aria-hidden data-fs-shield className="absolute inset-x-[38%] inset-y-[30%] z-[4]" />
             )}
             <HoldSpeed session={session} tapToggles={!fsOn} />
             {fsOn && (
