@@ -12,7 +12,7 @@ import { QueuePanel } from "../queue/QueuePanel";
 import { readLocal, writeLocal } from "../app/storage";
 import { activeTypers, chatView, replyTarget, tokenize, type ChatItem } from "./chat-state";
 
-const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
+import { QUICK_REACTIONS as QUICK } from "./quick";
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -297,6 +297,7 @@ export function ChatPanel({ session }: { session: RoomSession }) {
                     }}
                     onJump={jump}
                     selected={selected === r.item.msg.id}
+                    onDone={() => setSelected(null)}
                     onSelect={() => setSelected((cur) => (cur === r.item!.msg.id ? null : r.item!.msg.id))}
                     picker={picker === r.item.msg.id}
                     setPicker={(open) => setPicker(open ? r.item!.msg.id : null)}
@@ -399,6 +400,8 @@ function Bubble(props: {
   setPicker(open: boolean): void;
   selected: boolean;
   onSelect(): void;
+  /** the reaction bar is finished with: close it */
+  onDone(): void;
   canSeek: boolean;
 }) {
   const { item, mine, userId, session, replyState } = props;
@@ -486,7 +489,16 @@ function Bubble(props: {
       {status === "sent" && !msg.deleted && (
         <div className={`absolute -top-2.5 right-2 z-10 max-w-[calc(100%-1rem)] flex-wrap items-center gap-0.5 rounded-lg border border-line bg-raised px-1 py-0.5 text-sm shadow-lg group-focus-within:flex group-hover:flex ${props.selected ? "flex" : "hidden"}`}>
           {QUICK.map((e) => (
-            <button key={e} className={iconBtn} aria-label={`React ${e}`} onClick={() => session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""))}>
+            <button
+              key={e}
+              className={iconBtn}
+              aria-label={`React ${e}`}
+              onClick={(ev) => {
+                session.react(msg.id, e, !(msg.reactions[e] ?? []).includes(userId ?? ""));
+                ev.currentTarget.blur(); // the bar also shows while focused
+                props.onDone();
+              }}
+            >
               {e}
             </button>
           ))}
@@ -510,6 +522,7 @@ function Bubble(props: {
               onPick={(e) => {
                 session.react(msg.id, e, true);
                 props.setPicker(false);
+                props.onDone();
               }}
               onClose={() => props.setPicker(false)}
             />

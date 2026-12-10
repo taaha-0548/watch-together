@@ -514,6 +514,7 @@ Every row has a stable ID. Use the ID in code comments at the guard (`// @state 
 | UI-17 | Link box with the keyboard open | Tap the link box (phone) | The header is not hidden and the box keeps focus: the chat-only layout applies only while the chat box is the focused field | — |
 | UI-18 | Fullscreen fills the screen | Fullscreen with chat, any phone size, with or without the keyboard | The video spans the full screen width; the compact-layout size limits (short screens, small landscape) never apply in fullscreen | — |
 | UI-19 | Fullscreen tap | Tap on the picture in fullscreen | Nothing is sent: a tap on the picture does not pause (decided); only the middle of the picture (YouTube's big play/pause button) is covered, so its seek bar, title row and tap-to-show-controls keep working; hold on the right still gives 2x; play/pause is a button in the right-hand column | — |
+| UI-20 | Reactions in fullscreen | Tap a floating chat line | A reaction bar opens under it (👍 ❤️ 😂 😮 😢 🔥, more, Reply; every button ≥40 px, never raises the keyboard) and the line stays until ~4 s after the last tap, a tap elsewhere or Esc; reaction chips show under the line and a tap toggles yours; a new reaction on a line that already faded brings it back for a moment | — |
 
 ---
 
